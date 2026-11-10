@@ -462,7 +462,10 @@ class SectionOccurrenceSerializer(serializers.ModelSerializer):
         model = SectionOccurrence
         fields = ("id", "date", "section", "attendances")
 
+
 MAX_TAGS = 50
+
+
 class ResourceCategorySerializer(serializers.ModelSerializer):
 
     class Meta:
@@ -470,12 +473,15 @@ class ResourceCategorySerializer(serializers.ModelSerializer):
         fields = ["id", "name", "description", "course", "created_by", "created_at"]
         read_only_fields = ["created_by", "created_at"]
 
+
 class ResourceVersionSerializer(serializers.ModelSerializer):
 
     def validate_file_ref(self, file_ref):
-        # file_ref is rendered as a link on the resource card; this keeps out javascript: urls
+        """Only allow http(s) links; file_ref is rendered as a link, so block javascript: urls."""
         if not file_ref.startswith(("http://", "https://")):
-            raise serializers.ValidationError("Must be a link starting with http:// or https://.")
+            raise serializers.ValidationError(
+                "Must be a link starting with http:// or https://."
+            )
         return file_ref
 
     class Meta:
@@ -503,24 +509,43 @@ class ResourceVersionSerializer(serializers.ModelSerializer):
 
 
 class LibraryResourceSerializer(serializers.ModelSerializer):
-    published_version = ResourceVersionSerializer(source="published_version_ref", read_only=True)
+    published_version = ResourceVersionSerializer(
+        source="published_version_ref", read_only=True
+    )
 
     def validate_tags(self, tags):
+        """Lowercase, strip and de-duplicate tags, up to MAX_TAGS."""
         cleaned = []
         for tag in tags:
             tag = tag.strip().lower()
             if tag and tag not in cleaned:
                 cleaned.append(tag)
         if len(cleaned) > MAX_TAGS:
-            raise serializers.ValidationError(f'At most {MAX_TAGS} tags are allowed.')
+            raise serializers.ValidationError(f"At most {MAX_TAGS} tags are allowed.")
         return cleaned
 
     class Meta:
         model = LibraryResource
         # published_version must be listed: DRF rejects declared fields missing from here,
         # which made every use of this serializer (e.g. POST /library/resources/) a 500
-        fields = ["id", "course", "uploader", "category", "published_version_ref", "published_version", "archived_status", "created_at", "updated_at", "tags"]
-        read_only_fields = ["uploader", "created_at", "updated_at", "published_version_ref"]
+        fields = [
+            "id",
+            "course",
+            "uploader",
+            "category",
+            "published_version_ref",
+            "published_version",
+            "archived_status",
+            "created_at",
+            "updated_at",
+            "tags",
+        ]
+        read_only_fields = [
+            "uploader",
+            "created_at",
+            "updated_at",
+            "published_version_ref",
+        ]
 
 
 class OverrideSerializer(serializers.ModelSerializer):

@@ -10,11 +10,26 @@ $library-text: #2b2b2b;
 /// Per-kind colors from the Figma: (thumbnail/badge background, icon/badge text).
 /// Keys match ResourceKind in libraryTypes.ts.
 $library-kinds: (
-  video: (#fde4e4, #e05252),
-  code: (#ece8fb, #6c5ccf),
-  pdf: (#fde9d6, #dd7a2b),
-  link: (#e0ebfa, #3b7bd6),
-  image: (#d9f2ec, #2a9d82)
+  video: (
+    #fde4e4,
+    #e05252
+  ),
+  code: (
+    #ece8fb,
+    #6c5ccf
+  ),
+  pdf: (
+    #fde9d6,
+    #dd7a2b
+  ),
+  link: (
+    #e0ebfa,
+    #3b7bd6
+  ),
+  image: (
+    #d9f2ec,
+    #2a9d82
+  )
 );
 
 @each $kind, $colors in $library-kinds {

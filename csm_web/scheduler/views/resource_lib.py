@@ -161,14 +161,18 @@ def library_resources(request):
     if request.method == "POST":
         return create_library_resource(request)
 
-    resources = LibraryResource.objects.filter(
-        archived_status=False,
-        published_version_ref__isnull=False,
-        published_version_ref__status=ResourceVersion.Status.APPROVED,
-        course__is_restricted=False,
-    ).select_related("published_version_ref", "course", "category", "uploader").order_by(
-        # the model's default ordering is oldest-first; the library lists newest first
-        "-created_at"
+    resources = (
+        LibraryResource.objects.filter(
+            archived_status=False,
+            published_version_ref__isnull=False,
+            published_version_ref__status=ResourceVersion.Status.APPROVED,
+            course__is_restricted=False,
+        )
+        .select_related("published_version_ref", "course", "category", "uploader")
+        .order_by(
+            # the model's default ordering is oldest-first; the library lists newest first
+            "-created_at"
+        )
     )
 
     course_id = request.query_params.get("course")
@@ -207,6 +211,7 @@ def library_resources(request):
 
 
 def is_course_coordinator(user, course):
+    """Whether the user coordinates the course (the edit, archive and review permission)."""
     return Coordinator.objects.filter(user=user, course=course).exists()
 
 
@@ -225,7 +230,9 @@ def library_resource_versions(request, pk):
         resource.uploader == request.user
         or is_course_coordinator(request.user, resource.course)
     ):
-        raise PermissionDenied("Only the uploader or a coordinator can edit this resource.")
+        raise PermissionDenied(
+            "Only the uploader or a coordinator can edit this resource."
+        )
 
     version_serializer = ResourceVersionSerializer(
         data={
@@ -331,7 +338,10 @@ def review_version(request, pk):
         raise PermissionDenied("You must be a coordinator to review resources.")
 
     decision = request.data.get("status")
-    if decision not in (ResourceVersion.Status.APPROVED, ResourceVersion.Status.REJECTED):
+    if decision not in (
+        ResourceVersion.Status.APPROVED,
+        ResourceVersion.Status.REJECTED,
+    ):
         raise ValidationError({"status": ["Must be 'approved' or 'rejected'."]})
     if version.status != ResourceVersion.Status.PENDING:
         raise ValidationError({"status": ["This version has already been reviewed."]})
@@ -388,7 +398,8 @@ def archive_resource(request, pk):
     return Response({"id": resource.id, "archived_status": resource.archived_status})
 
 
-# rejected submissions drop off the "your submissions" list after this long, so it doesn't grow forever
+# rejected submissions drop off the "your submissions" list after this long,
+# so it doesn't grow forever
 MY_SUBMISSIONS_WINDOW = timedelta(days=30)
 
 

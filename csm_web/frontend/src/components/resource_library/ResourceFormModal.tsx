@@ -156,9 +156,7 @@ export const ResourceFormModal = ({
           </label>
         )}
 
-        {isEdit && (
-          <span className="library-hint">Your changes go live once a coordinator approves them.</span>
-        )}
+        {isEdit && <span className="library-hint">Your changes go live once a coordinator approves them.</span>}
 
         {mutation.isError && (
           <p className="library-error" role="alert">

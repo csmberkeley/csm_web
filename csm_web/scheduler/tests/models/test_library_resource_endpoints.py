@@ -1,9 +1,15 @@
+# test names describe the behavior, matching the other test modules
+# pylint: disable=missing-function-docstring
 from datetime import timedelta
 
 import pytest
 from django.utils import timezone
-
-from scheduler.factories import CoordinatorFactory, CourseFactory, MentorFactory, UserFactory
+from scheduler.factories import (
+    CoordinatorFactory,
+    CourseFactory,
+    MentorFactory,
+    UserFactory,
+)
 from scheduler.models import LibraryResource, ResourceVersion
 
 LIBRARY = "/api/library/resources/"
@@ -69,7 +75,9 @@ def test_create_rejects_non_http_link(client):
     client.force_login(mentor.user)
 
     response = post_json(
-        client, LIBRARY, new_resource_data(mentor.course, file_ref="javascript:alert(1)")
+        client,
+        LIBRARY,
+        new_resource_data(mentor.course, file_ref="javascript:alert(1)"),
     )
 
     assert response.status_code == 400
@@ -85,7 +93,11 @@ def test_edit_creates_pending_version_and_keeps_published(client):
     response = post_json(
         client,
         f"{LIBRARY}{resource.pk}/versions/",
-        {"title": "new title", "resource_type": "pdf", "file_ref": "https://example.com/v2"},
+        {
+            "title": "new title",
+            "resource_type": "pdf",
+            "file_ref": "https://example.com/v2",
+        },
     )
 
     assert response.status_code == 201
@@ -123,7 +135,9 @@ def test_coordinator_approves_edit_and_it_publishes(client):
     )
     client.force_login(coordinator.user)
 
-    listed = client.get("/api/library/pending/", {"course": coordinator.course.pk}).json()
+    listed = client.get(
+        "/api/library/pending/", {"course": coordinator.course.pk}
+    ).json()
     assert [v["id"] for v in listed] == [pending.pk]
 
     response = post_json(
@@ -134,7 +148,10 @@ def test_coordinator_approves_edit_and_it_publishes(client):
     resource.refresh_from_db()
     assert resource.published_version_ref == pending
     assert client.get(LIBRARY).json()[0]["title"] == "new title"
-    assert client.get("/api/library/pending/", {"course": coordinator.course.pk}).json() == []
+    assert (
+        client.get("/api/library/pending/", {"course": coordinator.course.pk}).json()
+        == []
+    )
 
 
 @pytest.mark.django_db
@@ -142,7 +159,11 @@ def test_reject_leaves_published_version(client):
     coordinator = CoordinatorFactory.create()
     resource = publish(coordinator.course, "old title")
     pending = ResourceVersion.objects.create(
-        resource=resource, version_number=2, title="x", file_ref="https://e.com", resource_type="pdf"
+        resource=resource,
+        version_number=2,
+        title="x",
+        file_ref="https://e.com",
+        resource_type="pdf",
     )
     client.force_login(coordinator.user)
 
@@ -160,11 +181,18 @@ def test_mentor_cannot_review_or_see_pending(client):
     mentor = MentorFactory.create()
     resource = publish(mentor.course, "t")
     pending = ResourceVersion.objects.create(
-        resource=resource, version_number=2, title="x", file_ref="https://e.com", resource_type="pdf"
+        resource=resource,
+        version_number=2,
+        title="x",
+        file_ref="https://e.com",
+        resource_type="pdf",
     )
     client.force_login(mentor.user)
 
-    assert client.get("/api/library/pending/", {"course": mentor.course.pk}).status_code == 403
+    assert (
+        client.get("/api/library/pending/", {"course": mentor.course.pk}).status_code
+        == 403
+    )
     response = post_json(
         client, f"/api/library/versions/{pending.pk}/review/", {"status": "approved"}
     )
@@ -176,7 +204,11 @@ def test_review_rejects_overlong_feedback(client):
     coordinator = CoordinatorFactory.create()
     resource = publish(coordinator.course, "t")
     pending = ResourceVersion.objects.create(
-        resource=resource, version_number=2, title="x", file_ref="https://e.com", resource_type="pdf"
+        resource=resource,
+        version_number=2,
+        title="x",
+        file_ref="https://e.com",
+        resource_type="pdf",
     )
     client.force_login(coordinator.user)
 
@@ -225,7 +257,9 @@ def test_archive_rejects_non_boolean(client):
     resource = publish(coordinator.course, "t")
     client.force_login(coordinator.user)
 
-    response = post_json(client, f"{LIBRARY}{resource.pk}/archive/", {"archived": "false"})
+    response = post_json(
+        client, f"{LIBRARY}{resource.pk}/archive/", {"archived": "false"}
+    )
 
     assert response.status_code == 400
 
@@ -235,7 +269,11 @@ def test_my_submissions_shows_pending_and_rejected_with_feedback(client):
     mentor = MentorFactory.create()
     live = publish(mentor.course, "live", uploader=mentor.user)
     pending = ResourceVersion.objects.create(
-        resource=live, version_number=2, title="pending edit", file_ref="https://e.com", resource_type="pdf"
+        resource=live,
+        version_number=2,
+        title="pending edit",
+        file_ref="https://e.com",
+        resource_type="pdf",
     )
     rejected = ResourceVersion.objects.create(
         resource=live,
@@ -247,8 +285,12 @@ def test_my_submissions_shows_pending_and_rejected_with_feedback(client):
         feedback="Link is broken",
     )
     # someone else's pending submission must not leak into this list
-    other = LibraryResource.objects.create(course=mentor.course, uploader=UserFactory.create())
-    ResourceVersion.objects.create(resource=other, title="not mine", file_ref="https://e.com", resource_type="pdf")
+    other = LibraryResource.objects.create(
+        course=mentor.course, uploader=UserFactory.create()
+    )
+    ResourceVersion.objects.create(
+        resource=other, title="not mine", file_ref="https://e.com", resource_type="pdf"
+    )
     client.force_login(mentor.user)
 
     mine = client.get("/api/library/mine/", {"course": mentor.course.pk}).json()
@@ -271,7 +313,9 @@ def test_my_submissions_drops_old_rejections(client):
         status=ResourceVersion.Status.REJECTED,
     )
     # timestamp is auto_now_add, so backdate it with update()
-    ResourceVersion.objects.filter(pk=old.pk).update(timestamp=timezone.now() - timedelta(days=31))
+    ResourceVersion.objects.filter(pk=old.pk).update(
+        timestamp=timezone.now() - timedelta(days=31)
+    )
     client.force_login(mentor.user)
 
     assert client.get("/api/library/mine/", {"course": mentor.course.pk}).json() == []

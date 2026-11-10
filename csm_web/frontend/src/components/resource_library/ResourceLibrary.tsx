@@ -79,10 +79,7 @@ export const ResourceLibrary = (): React.ReactElement => {
   const canEdit = (resource: LibraryResource) => isCoordinator || resource.uploader?.id === userInfo.id;
 
   const approve = (versionId: number) =>
-    reviewMutation.mutate(
-      { versionId, status: "approved" },
-      { onSuccess: () => setNotice("Approved and published.") }
-    );
+    reviewMutation.mutate({ versionId, status: "approved" }, { onSuccess: () => setNotice("Approved and published.") });
 
   const reject = (versionId: number) => {
     // the reason is shown to the submitter; null means the coordinator clicked Cancel
