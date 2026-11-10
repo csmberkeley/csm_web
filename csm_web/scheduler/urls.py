@@ -44,4 +44,15 @@ urlpatterns += [
         views.resource_lib.library_resources,
         name="library-resources",
     ),
+    path(
+        "library/resources/<int:pk>/versions/",
+        views.resource_lib.library_resource_versions,
+    ),
+    path("library/pending/", views.resource_lib.pending_versions),
+    path("library/mine/", views.resource_lib.my_submissions),
+    path(
+        "library/resources/<int:pk>/archive/",
+        views.resource_lib.archive_resource,
+    ),
+    path("library/versions/<int:pk>/review/", views.resource_lib.review_version),
 ]

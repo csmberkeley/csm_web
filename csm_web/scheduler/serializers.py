@@ -471,7 +471,13 @@ class ResourceCategorySerializer(serializers.ModelSerializer):
         read_only_fields = ["created_by", "created_at"]
 
 class ResourceVersionSerializer(serializers.ModelSerializer):
-    
+
+    def validate_file_ref(self, file_ref):
+        # file_ref is rendered as a link on the resource card; this keeps out javascript: urls
+        if not file_ref.startswith(("http://", "https://")):
+            raise serializers.ValidationError("Must be a link starting with http:// or https://.")
+        return file_ref
+
     class Meta:
         model = ResourceVersion
         fields = [
@@ -497,7 +503,7 @@ class ResourceVersionSerializer(serializers.ModelSerializer):
 
 
 class LibraryResourceSerializer(serializers.ModelSerializer):
-    published_versoin = ResourceVersionSerializer(source="published_version_ref", read_only=True)
+    published_version = ResourceVersionSerializer(source="published_version_ref", read_only=True)
 
     def validate_tags(self, tags):
         cleaned = []
@@ -511,7 +517,9 @@ class LibraryResourceSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = LibraryResource
-        fields = ["id", "course", "uploader", "category", "published_version_ref", "archived_status", "created_at", "updated_at", "tags"]
+        # published_version must be listed: DRF rejects declared fields missing from here,
+        # which made every use of this serializer (e.g. POST /library/resources/) a 500
+        fields = ["id", "course", "uploader", "category", "published_version_ref", "published_version", "archived_status", "created_at", "updated_at", "tags"]
         read_only_fields = ["uploader", "created_at", "updated_at", "published_version_ref"]
 
 
