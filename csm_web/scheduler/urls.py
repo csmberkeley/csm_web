@@ -17,6 +17,7 @@ urlpatterns = router.urls
 urlpatterns += [
     path("userinfo/", views.userinfo, name="userinfo"),
     path("userinfo/photo/", views.userinfo_photo, name="userinfo_photo"),
+    path("public/profiles/", views.public_profiles, name="public_profiles"),
     path("matcher/active/", views.matcher.active),
     path("matcher/<int:pk>/slots/", views.matcher.slots),
     path("matcher/<int:pk>/preferences/", views.matcher.preferences),
