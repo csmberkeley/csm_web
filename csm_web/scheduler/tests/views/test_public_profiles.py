@@ -104,3 +104,55 @@ def test_photo_links_are_absolute(client, settings, tmp_path):
     # the website is on another domain, so a link like /media/... wouldn't load there
     assert photo_url.startswith("http")
     assert photo_url.endswith("/profile_photos/photo.png")
+
+
+@pytest.mark.django_db
+def test_shows_each_course_title(client):
+    """A mentor's title in each course is shown, and no title shows as Mentor."""
+    user = UserFactory.create(bio="Hi!")
+    MentorFactory.create(
+        user=user, course=CourseFactory.create(name="CS61A"), title="SENIOR"
+    )
+    MentorFactory.create(user=user, course=CourseFactory.create(name="CS61B"))
+
+    courses = get_profiles(client).json()[0]["courses"]
+
+    assert courses == {"cs61a": "Senior Mentor", "cs61b": "Mentor"}
+
+
+@pytest.mark.django_db
+def test_uses_the_title_from_any_section_profile(client):
+    """With a profile per section, the title comes from whichever one has it."""
+    user = UserFactory.create(bio="Hi!")
+    course = CourseFactory.create(name="CS70")
+    MentorFactory.create(user=user, course=course)
+    MentorFactory.create(user=user, course=course, title="ASSOCIATE")
+
+    courses = get_profiles(client).json()[0]["courses"]
+
+    assert courses == {"cs70": "Associate Mentor"}
+
+
+@pytest.mark.django_db
+def test_admin_can_set_titles_in_bulk():
+    """The mentor admin page's actions set and clear titles."""
+    admin_user = UserFactory.create(is_staff=True, is_superuser=True)
+    mentors = MentorFactory.create_batch(2)
+    admin_client = APIClient()
+    admin_client.force_login(admin_user)
+    url = reverse("admin:scheduler_mentor_changelist")
+
+    for action, expected in (
+        ("set_title_junior", "JUNIOR"),
+        ("set_title_associate", "ASSOCIATE"),
+        ("set_title_senior", "SENIOR"),
+        ("clear_title", ""),
+    ):
+        response = admin_client.post(
+            url,
+            {"action": action, "_selected_action": [m.pk for m in mentors]},
+        )
+        assert response.status_code == 302
+        for mentor in mentors:
+            mentor.refresh_from_db()
+            assert mentor.title == expected

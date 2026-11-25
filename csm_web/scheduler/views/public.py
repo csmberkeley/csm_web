@@ -11,7 +11,7 @@ from rest_framework.response import Response
 
 from ..models import Mentor
 
-# the scheduler only knows that someone mentors a course, not their title
+# shown for mentors who haven't been given a title
 PUBLIC_MENTOR_ROLE = "Mentor"
 # other sites (the CSM website) read this from their own domain; it holds no private data
 # and no login is used, so any site may read it
@@ -37,7 +37,7 @@ def public_profiles(request):
         Mentor.objects.filter(course__valid_until__gte=timezone.now().date())
         .exclude(user__bio="", user__profile_photo="")
         .select_related("user", "course")
-        .order_by("user_id", "course__name")
+        .order_by("user_id", "course__name", "id")
     )
 
     profiles = {}
@@ -55,6 +55,12 @@ def public_profiles(request):
                 "imgUrl": photo_url,
                 "courses": {},
             }
-        profiles[user.pk]["courses"][mentor.course.name.lower()] = PUBLIC_MENTOR_ROLE
+        courses = profiles[user.pk]["courses"]
+        course = mentor.course.name.lower()
+        # a mentor has a profile per section; use the first one with a title
+        if course not in courses or (
+            courses[course] == PUBLIC_MENTOR_ROLE and mentor.title
+        ):
+            courses[course] = mentor.get_title_display() or PUBLIC_MENTOR_ROLE
 
     return Response(list(profiles.values()), headers=PUBLIC_PROFILES_HEADERS)

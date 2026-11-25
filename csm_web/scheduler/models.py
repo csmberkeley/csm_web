@@ -425,7 +425,14 @@ class Mentor(Profile):
     have a new Mentor profile.
     """
 
+    class Title(models.TextChoices):
+        JUNIOR = "JUNIOR", "Junior Mentor"
+        ASSOCIATE = "ASSOCIATE", "Associate Mentor"
+        SENIOR = "SENIOR", "Senior Mentor"
+
     family = models.CharField(max_length=100, blank=True)
+    # shown on the CSM website's bios pages; blank shows as just "Mentor"
+    title = models.CharField(max_length=10, choices=Title.choices, blank=True)
 
 
 class Coordinator(Profile):
