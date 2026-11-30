@@ -521,9 +521,12 @@ class Worksheet(ValidatingModel):
     solution_file = models.FileField(blank=True, upload_to=worksheet_path)
     solution_url = models.TextField(blank=True, max_length=1024)
     start_time = models.DateTimeField(default=timezone.now)
-    end_time = models.DateTimeField(
-        default=(timezone.now() + timezone.timedelta(days=180))
-    )
+    end_time = models.DateTimeField(null=True, blank=True)
+
+    def clean(self):
+        super().clean()
+        if self.end_time and self.end_time <= self.start_time:
+            raise ValidationError("end_time must be after start_time")
 
 
 @receiver(models.signals.post_delete, sender=Worksheet)

@@ -1,10 +1,8 @@
-# from datetime import datetime, timedelta, timezone
-import datetime
-
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.http.response import JsonResponse
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from drf_nested_forms.parsers import NestedJSONParser, NestedMultiPartParser
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -12,10 +10,19 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.parsers import FormParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from scheduler.utils.sign_document import sign_document
 
 from ..models import Course, Link, Resource, Worksheet
 from ..serializers import ResourceSerializer
+
+
+def parse_optional_datetime(value):
+    """Blank -> None; otherwise parse an ISO-8601 string into an aware datetime."""
+    if value in (None, "", "null"):  # multipart forms can send null as "null"
+        return None
+    parsed = parse_datetime(value)  # None if badly formatted
+    if parsed is None:
+        raise ValueError(f"Invalid date/time: {value}")
+    return timezone.make_aware(parsed) if timezone.is_naive(parsed) else parsed
 
 
 class ResourceViewSet(viewsets.GenericViewSet, APIView):
@@ -63,24 +70,9 @@ class ResourceViewSet(viewsets.GenericViewSet, APIView):
             link_obj.save()
         return None
 
-    def _schedule_solution(self, worksheet_obj):
-        if not worksheet_obj.solution_file:
-            return
-
-        start_time = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(
-            seconds=15
-        )
-        end_time = start_time + datetime.timedelta(days=6)
-        worksheet_obj.solution_url = sign_document(
-            f"https://dysweoslr1ko6.cloudfront.net/{worksheet_obj.solution_file}",
-            start_time,
-            end_time,
-        )
-        worksheet_obj.start_time = start_time
-        worksheet_obj.end_time = end_time
-        worksheet_obj.save()
-
-    def _update_worksheets(self, resource, resource_obj, request):
+    def _update_worksheets(
+        self, resource, resource_obj, request, release_time, end_time
+    ):
         if "worksheets" not in resource:
             return None
 
@@ -119,13 +111,18 @@ class ResourceViewSet(viewsets.GenericViewSet, APIView):
             if not isinstance(worksheet["solutionFile"], str):
                 worksheet_obj.solution_file = worksheet["solutionFile"]
 
+            # New and not-yet-released worksheets take the dialog's time.
+            # Already-released worksheets keep theirs, so a later save can't hide them.
+            if worksheet_obj.pk is None or worksheet_obj.start_time > timezone.now():
+                worksheet_obj.start_time = release_time
+                worksheet_obj.end_time = end_time
+
             try:  # validate
                 worksheet_obj.full_clean()
             except ValidationError as e:
                 return JsonResponse(e.message_dict, status=status.HTTP_400_BAD_REQUEST)
 
             worksheet_obj.save()
-            self._schedule_solution(worksheet_obj)
         return None
 
     @action(detail=True, methods=["get", "put", "post", "delete"])
@@ -146,28 +143,24 @@ class ResourceViewSet(viewsets.GenericViewSet, APIView):
         resources = Resource.objects.filter(course=pk)
 
         if request.method == "GET":
-            # return all resources for current course as a response
-            print(
-                resources.prefetch_related(
-                    models.Prefetch(
-                        "worksheet_set",
-                        queryset=Worksheet.objects.filter(
-                            start_time__gte=timezone.now()
-                        ),
-                    )
-                )
+            is_coordinator = request.user.is_authenticated and course.is_coordinator(
+                request.user
             )
+            if is_coordinator:
+                visible_worksheets = Worksheet.objects.all()
+            else:
+                now = timezone.now()
+                visible_worksheets = Worksheet.objects.filter(
+                    models.Q(start_time__lte=now),
+                    models.Q(end_time__isnull=True) | models.Q(end_time__gt=now),
+                )
             return Response(
                 ResourceSerializer(
                     resources.prefetch_related(
-                        models.Prefetch(
-                            "worksheet_set",
-                            queryset=Worksheet.objects.filter(
-                                start_time__lte=timezone.now()
-                            ),
-                        )
+                        models.Prefetch("worksheet_set", queryset=visible_worksheets)
                     ),
                     many=True,
+                    context={"is_coordinator": is_coordinator},
                 ).data
             )
 
@@ -176,7 +169,23 @@ class ResourceViewSet(viewsets.GenericViewSet, APIView):
             self._require_coordinator(course, request)
 
             resource = request.data
-            print("RESOURCE DATA:", resource)
+            try:
+                publish_at = parse_optional_datetime(resource.get("publishAt"))
+                unpublish_at = parse_optional_datetime(resource.get("unpublishAt"))
+            except ValueError as e:
+                return JsonResponse(
+                    {"publishAt": [str(e)]}, status=status.HTTP_400_BAD_REQUEST
+                )
+            release_time = publish_at or timezone.now()  # "Post now" arrives blank
+            if unpublish_at and unpublish_at <= release_time:
+                return JsonResponse(
+                    {
+                        "unpublishAt": [
+                            "The end time must be after the publication time."
+                        ]
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             # query by resource id, update resource with new info
             resource_query = None
             if "id" in resource and resource["id"]:
@@ -212,7 +221,9 @@ class ResourceViewSet(viewsets.GenericViewSet, APIView):
             if link_error is not None:
                 return link_error
 
-            worksheet_error = self._update_worksheets(resource, resource_obj, request)
+            worksheet_error = self._update_worksheets(
+                resource, resource_obj, request, release_time, unpublish_at
+            )
             if worksheet_error is not None:
                 return worksheet_error
 
