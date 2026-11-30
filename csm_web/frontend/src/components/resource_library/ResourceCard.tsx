@@ -33,7 +33,8 @@ interface ResourceCardProps {
 export const ResourceCard = ({ resource, onEdit, onArchive, actions }: ResourceCardProps): React.ReactElement => {
   const kind = resourceKind(resource);
   const { label, Icon, action } = KINDS[kind];
-  const href = safeHref(resource.fileRef);
+  // fileUrl, not fileRef: uploaded files are only reachable through a signed link
+  const href = safeHref(resource.fileUrl);
   // published resources carry createdAt; pending versions carry the submission timestamp
   const date = "createdAt" in resource ? resource.createdAt : resource.timestamp;
 

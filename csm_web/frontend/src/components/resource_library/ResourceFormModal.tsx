@@ -1,20 +1,47 @@
 import React, { useState } from "react";
 
-import { useCreateLibraryResourceMutation, useEditLibraryResourceMutation } from "../../utils/queries/library";
+import {
+  useCreateLibraryResourceMutation,
+  useEditLibraryResourceMutation,
+  useUploadLibraryFileMutation
+} from "../../utils/queries/library";
 import Modal from "../Modal";
-import { KINDS, LibraryResource, ResourceKind, resourceKind } from "./libraryTypes";
+import { isUploadedRef, KINDS, LibraryResource, ResourceKind, resourceKind } from "./libraryTypes";
 
 const WEEKS = Array.from({ length: 16 }, (_, i) => i + 1);
 
+/** Matches MAX_UPLOAD_BYTES on the server; checked here too so a big file fails before uploading. */
+const MAX_UPLOAD_MB = 10;
+
 /**
  * Types offered in the form, per the design. `backendType` is what the API accepts today
- * ("pdf" | "file"); the card infers PNG vs. code vs. link from the link itself.
+ * ("pdf" | "file"); the card infers PNG vs. code vs. link from the file extension or link.
+ * `accept` filters the file picker (the server's UPLOAD_EXTENSIONS is the real check);
+ * Link has none because it's always a pasted url.
  */
-const FORM_TYPES: { kind: ResourceKind; label: string; backendType: string; placeholder: string }[] = [
-  { kind: "pdf", label: "PDF", backendType: "pdf", placeholder: "https://drive.google.com/… or a link ending in .pdf" },
-  { kind: "image", label: "PNG", backendType: "file", placeholder: "https://… link to the image" },
+const FORM_TYPES: { kind: ResourceKind; label: string; backendType: string; placeholder: string; accept?: string }[] = [
+  {
+    kind: "pdf",
+    label: "PDF",
+    backendType: "pdf",
+    placeholder: "https://drive.google.com/… or a link ending in .pdf",
+    accept: ".pdf"
+  },
+  {
+    kind: "image",
+    label: "PNG",
+    backendType: "file",
+    placeholder: "https://… link to the image",
+    accept: ".png,.jpg,.jpeg,.gif"
+  },
   { kind: "link", label: "Link", backendType: "file", placeholder: "https://" },
-  { kind: "code", label: "Code", backendType: "file", placeholder: "https://… link to the code file" }
+  {
+    kind: "code",
+    label: "Code",
+    backendType: "file",
+    placeholder: "https://… link to the code file",
+    accept: ".py,.java,.scm,.sql,.c,.h,.js,.ts,.ipynb,.txt,.zip"
+  }
 ];
 
 interface ResourceFormModalProps {
@@ -46,22 +73,55 @@ export const ResourceFormModal = ({
   const [title, setTitle] = useState(resource?.title ?? "");
   const [description, setDescription] = useState(resource?.description ?? "");
   const [typeIndex, setTypeIndex] = useState(initialIndex);
-  const [fileRef, setFileRef] = useState(resource?.fileRef ?? "");
+  // an edit keeps the current uploaded file unless a new one is chosen
+  const existingUpload = resource && isUploadedRef(resource.fileRef) ? resource.fileRef : "";
+  const [link, setLink] = useState(existingUpload ? "" : resource?.fileRef ?? "");
+  const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState("");
+  // new resources default to uploading; an edit starts the way the resource was added
+  const [wantsLink, setWantsLink] = useState(isEdit && !existingUpload);
+  const [dragging, setDragging] = useState(false);
   const [week, setWeek] = useState("");
 
   const createMutation = useCreateLibraryResourceMutation(courseId);
   const editMutation = useEditLibraryResourceMutation(courseId);
+  const uploadMutation = useUploadLibraryFileMutation();
   const mutation = isEdit ? editMutation : createMutation;
   const type = FORM_TYPES[typeIndex];
+  // Link is always a pasted url; the other types can be uploaded or linked
+  const usingUpload = type.accept !== undefined && !wantsLink;
+  const busy = uploadMutation.isLoading || mutation.isLoading;
   const submitLabel = isEdit ? "Submit edit" : "Add resource";
-  const canSubmit = title.trim() !== "" && fileRef.trim() !== "" && !mutation.isLoading;
+  const hasSource = usingUpload ? file !== null || existingUpload !== "" : link.trim() !== "";
+  const canSubmit = title.trim() !== "" && hasSource && !busy;
+  const error = fileError || uploadMutation.error?.message || mutation.error?.message;
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const pickFile = (picked: File | undefined) => {
+    if (!picked) return;
+    if (picked.size > MAX_UPLOAD_MB * 1024 * 1024) {
+      setFileError(`Files must be ${MAX_UPLOAD_MB} MB or smaller.`);
+      return;
+    }
+    setFileError("");
+    uploadMutation.reset();
+    setFile(picked);
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    let fileRef = usingUpload ? existingUpload : link.trim();
+    if (usingUpload && file) {
+      // upload first so the resource is created with the stored file's ref
+      try {
+        fileRef = await uploadMutation.mutateAsync({ file, course: courseId });
+      } catch {
+        return; // the error is shown from uploadMutation.error
+      }
+    }
     const fields = {
       title: title.trim(),
       description: description.trim(),
-      fileRef: fileRef.trim(),
+      fileRef,
       resourceType: type.backendType
     };
     if (isEdit) {
@@ -127,19 +187,62 @@ export const ResourceFormModal = ({
           <span className="library-hint">Videos can be added as a Link (YouTube, Google Drive, etc.).</span>
         </div>
 
-        {/* the API stores a link, not an uploaded file, so every type is added by url */}
-        <label className="library-field">
-          <span className="library-field-label">Link</span>
-          <input
-            className="library-input"
-            type="url"
-            value={fileRef}
-            onChange={e => setFileRef(e.target.value)}
-            placeholder={type.placeholder}
-            maxLength={300}
-            required
-          />
-        </label>
+        {usingUpload ? (
+          <div className="library-field">
+            <span className="library-field-label">File</span>
+            {/* a label, so clicking anywhere in the zone opens the file picker */}
+            <label
+              className={`library-dropzone ${dragging ? "dragging" : ""}`}
+              onDragOver={e => {
+                e.preventDefault(); // allows the drop
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={e => {
+                e.preventDefault(); // otherwise the browser opens the file
+                setDragging(false);
+                pickFile(e.dataTransfer.files[0]);
+              }}
+            >
+              <input
+                type="file"
+                className="library-dropzone-input"
+                accept={type.accept}
+                onChange={e => pickFile(e.target.files?.[0])}
+              />
+              <span className="library-dropzone-text">
+                {file?.name ??
+                  (existingUpload
+                    ? "Keeping the current file. Drop a new one to replace it."
+                    : "Drop a file or click to choose")}
+              </span>
+              <span className="library-hint">Up to {MAX_UPLOAD_MB} MB</span>
+            </label>
+            <button type="button" className="library-text-btn library-switch" onClick={() => setWantsLink(true)}>
+              Paste a link instead
+            </button>
+          </div>
+        ) : (
+          <div className="library-field">
+            <label className="library-field">
+              <span className="library-field-label">Link</span>
+              <input
+                className="library-input"
+                type="url"
+                value={link}
+                onChange={e => setLink(e.target.value)}
+                placeholder={type.placeholder}
+                maxLength={300}
+                required
+              />
+            </label>
+            {type.accept !== undefined && (
+              <button type="button" className="library-text-btn library-switch" onClick={() => setWantsLink(false)}>
+                Upload a file instead
+              </button>
+            )}
+          </div>
+        )}
 
         {/* week lives on the resource's tags, not the version, so an edit can't change it */}
         {!isEdit && (
@@ -158,9 +261,9 @@ export const ResourceFormModal = ({
 
         {isEdit && <span className="library-hint">Your changes go live once a coordinator approves them.</span>}
 
-        {mutation.isError && (
+        {error && (
           <p className="library-error" role="alert">
-            {mutation.error?.message}
+            {error}
           </p>
         )}
 
@@ -169,7 +272,7 @@ export const ResourceFormModal = ({
             Cancel
           </button>
           <button type="submit" className="primary-btn" disabled={!canSubmit}>
-            {mutation.isLoading ? "Saving…" : submitLabel}
+            {busy ? (uploadMutation.isLoading ? "Uploading…" : "Saving…") : submitLabel}
           </button>
         </div>
       </form>

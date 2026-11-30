@@ -179,3 +179,34 @@ export const useArchiveResourceMutation = (courseId: number | undefined) =>
     ({ resourceId }) => `/library/resources/${resourceId}/archive`,
     "Failed to archive resource"
   );
+
+/**
+ * Upload a file to the library's storage and get back the fileRef to submit it with.
+ * Nothing is added to the library until that create/edit, so this skips the cache refresh.
+ */
+export const useUploadLibraryFileMutation = (): UseMutationResult<string, Error, { file: File; course: number }> => {
+  const mutationResult = useMutation<string, Error, { file: File; course: number }>(
+    async ({ file, course }) => {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("course", `${course}`);
+      const response = await fetchWithMethod("/library/uploads", HTTP_METHODS.POST, form, true);
+      if (response.ok) {
+        return (await response.json()).fileRef;
+      }
+      if (response.status === 400) {
+        const body = await response.json();
+        throw new LibraryInputError(body.error ?? Object.values(body).flat().join(" "));
+      }
+      handlePermissionsError(response.status);
+      throw new ServerError("Failed to upload file");
+    },
+    // a retry would upload the file again
+    { retry: false }
+  );
+
+  if (!(mutationResult.error instanceof LibraryInputError)) {
+    handleError(mutationResult);
+  }
+  return mutationResult;
+};

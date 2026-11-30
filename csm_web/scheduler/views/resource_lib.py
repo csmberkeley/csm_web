@@ -1,21 +1,58 @@
+import os
+import uuid
 from datetime import timedelta
 
+from django.core.files.storage import storages
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, parser_classes
 from rest_framework.exceptions import (
     NotAuthenticated,
     PermissionDenied,
     ValidationError,
 )
+from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from ..models import Coordinator, LibraryResource, Mentor, ResourceVersion
 from ..serializers import LibraryResourceSerializer, ResourceVersionSerializer
 from .utils import logger
+
+# file_refs for uploaded files are "s3:<storage name>" rather than a url, because the
+# bucket is private: a stored url would either be public or expire. A fresh signed
+# link is made each time the resource is listed (see file_url).
+UPLOAD_REF_PREFIX = "s3:"
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+# what the form's PDF / PNG / Code types need; html and svg are left out because a
+# browser would run scripts in them
+UPLOAD_EXTENSIONS = {
+    "pdf",
+    "png",
+    "jpg",
+    "jpeg",
+    "gif",
+    "txt",
+    "py",
+    "java",
+    "scm",
+    "sql",
+    "c",
+    "h",
+    "js",
+    "ts",
+    "ipynb",
+    "zip",
+}
+
+
+def file_url(file_ref):
+    """A link the browser can open: a signed, expiring url for uploads, else the link itself."""
+    if file_ref.startswith(UPLOAD_REF_PREFIX):
+        return storages["library"].url(file_ref[len(UPLOAD_REF_PREFIX) :])
+    return file_ref
 
 
 def serialize_library_resource(resource):
@@ -32,6 +69,8 @@ def serialize_library_resource(resource):
         "description": version.description,
         "resource_type": version.resource_type,
         "file_ref": version.file_ref,
+        # file_ref is kept for edits; file_url is what the Open button uses
+        "file_url": file_url(version.file_ref),
         "version_number": version.version_number,
         "tags": resource.tags,
         # the library UI sorts by and displays the upload date
@@ -298,6 +337,7 @@ def pending_versions(request):
                 "title": version.title,
                 "description": version.description,
                 "file_ref": version.file_ref,
+                "file_url": file_url(version.file_ref),
                 "resource_type": version.resource_type,
                 "timestamp": version.timestamp,
                 "tags": version.resource.tags,
@@ -446,6 +486,7 @@ def my_submissions(request):
                 "title": version.title,
                 "description": version.description,
                 "file_ref": version.file_ref,
+                "file_url": file_url(version.file_ref),
                 "resource_type": version.resource_type,
                 "timestamp": version.timestamp,
                 "tags": version.resource.tags,
@@ -454,4 +495,48 @@ def my_submissions(request):
             }
             for version in versions
         ]
+    )
+
+
+@api_view(["POST"])
+@parser_classes([MultiPartParser])
+def upload_library_file(request):
+    """
+    Endpoint: /api/library/uploads/
+    Store a file for a resource and return the file_ref to submit it with. Uploading
+    doesn't create anything in the library; the form then posts to /library/resources/
+    (or /versions/), so the file still goes through review.
+    Mentors and coordinators of the course only.
+
+    form data:
+    file - at most 10 MB, with an extension in UPLOAD_EXTENSIONS
+    course - course id
+    """
+    upload = request.FILES.get("file")
+    course_id = request.data.get("course", "")
+    if upload is None:
+        raise ValidationError({"file": ["Choose a file to upload."]})
+    if not course_id.isdigit():
+        raise ValidationError({"course": ["Must be an integer id."]})
+    # same check as creating a resource, so students can't use the bucket as file hosting
+    if not (
+        Mentor.objects.filter(user=request.user, course_id=course_id).exists()
+        or Coordinator.objects.filter(user=request.user, course_id=course_id).exists()
+    ):
+        raise PermissionDenied("You must be a mentor or coordinator for this course.")
+
+    extension = os.path.splitext(upload.name)[1].lower().lstrip(".")
+    if extension not in UPLOAD_EXTENSIONS:
+        raise ValidationError({"file": [f"Can't upload .{extension or '?'} files."]})
+    if upload.size > MAX_UPLOAD_BYTES:
+        raise ValidationError({"file": ["Files must be 10 MB or smaller."]})
+
+    # a random name, so uploads never overwrite each other and the user's filename
+    # (which could be anything) never becomes part of the path
+    name = storages["library"].save(
+        f"library/{course_id}/{uuid.uuid4().hex}.{extension}", upload
+    )
+    logger.info("<LibraryResource> User %s uploaded %s", request.user, name)
+    return Response(
+        {"file_ref": UPLOAD_REF_PREFIX + name}, status=status.HTTP_201_CREATED
     )

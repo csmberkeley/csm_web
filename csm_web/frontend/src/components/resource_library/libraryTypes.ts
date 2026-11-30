@@ -17,6 +17,8 @@ export interface LibraryResource {
   description: string;
   resourceType: string;
   fileRef: string;
+  /** What to open: a signed, expiring link for uploaded files, otherwise fileRef. */
+  fileUrl: string;
   versionNumber: number;
   tags: string[];
   createdAt: string;
@@ -33,6 +35,8 @@ export interface PendingVersion {
   title: string;
   description: string;
   fileRef: string;
+  /** What to open: a signed, expiring link for uploaded files, otherwise fileRef. */
+  fileUrl: string;
   resourceType: string;
   timestamp: string;
   tags: string[];
@@ -47,6 +51,9 @@ export interface MySubmission extends Omit<PendingVersion, "uploader"> {
 
 /** The fields the display helpers below need; all the shapes above have them. */
 type Displayable = Pick<LibraryResource, "resourceType" | "fileRef" | "tags">;
+
+/** fileRef of a file uploaded through /library/uploads/, as opposed to a pasted link. */
+export const isUploadedRef = (fileRef: string): boolean => fileRef.startsWith("s3:");
 
 export type ResourceKind = "video" | "code" | "pdf" | "link" | "image";
 

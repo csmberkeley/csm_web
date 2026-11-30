@@ -1,8 +1,11 @@
 # test names describe the behavior, matching the other test modules
 # pylint: disable=missing-function-docstring
+import re
 from datetime import timedelta
 
 import pytest
+from django.core.files.storage import storages
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 from scheduler.factories import (
     CoordinatorFactory,
@@ -11,6 +14,7 @@ from scheduler.factories import (
     UserFactory,
 )
 from scheduler.models import LibraryResource, ResourceVersion
+from scheduler.views.resource_lib import MAX_UPLOAD_BYTES
 
 LIBRARY = "/api/library/resources/"
 
@@ -319,3 +323,95 @@ def test_my_submissions_drops_old_rejections(client):
     client.force_login(mentor.user)
 
     assert client.get("/api/library/mine/", {"course": mentor.course.pk}).json() == []
+
+
+UPLOADS = "/api/library/uploads/"
+
+
+@pytest.fixture(name="memory_storage")
+def fixture_memory_storage(settings):
+    """Swap the library storage for an in-memory one, so tests never touch S3 or disk."""
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "library": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    }
+
+
+def pdf(name="notes.pdf", size=100):
+    return SimpleUploadedFile(name, b"x" * size, content_type="application/pdf")
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("memory_storage")
+def test_upload_then_create_with_returned_ref(client):
+    mentor = MentorFactory.create()
+    client.force_login(mentor.user)
+
+    upload = client.post(UPLOADS, {"file": pdf(), "course": mentor.course.pk})
+    assert upload.status_code == 201
+    file_ref = upload.json()["fileRef"]
+    # random name under the course, not the user's filename
+    assert re.fullmatch(rf"s3:library/{mentor.course.pk}/[0-9a-f]{{32}}\.pdf", file_ref)
+    assert storages["library"].exists(file_ref[len("s3:") :])
+
+    create = post_json(
+        client, LIBRARY, new_resource_data(mentor.course, file_ref=file_ref)
+    )
+    assert create.status_code == 201
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("memory_storage")
+def test_listing_gives_a_url_for_uploaded_files(client):
+    course = CourseFactory.create()
+    resource = publish(course, "uploaded")
+    resource.published_version_ref.file_ref = "s3:library/1/" + "a" * 32 + ".pdf"
+    resource.published_version_ref.save()
+    publish(course, "linked")
+
+    client.force_login(UserFactory.create())
+    by_title = {
+        r["title"]: r for r in client.get(LIBRARY, {"course": course.pk}).json()
+    }
+
+    # the ref stays as stored (for edits); file_url is from the storage
+    assert by_title["uploaded"]["fileRef"].startswith("s3:")
+    assert by_title["uploaded"]["fileUrl"].endswith("library/1/" + "a" * 32 + ".pdf")
+    assert by_title["linked"]["fileUrl"] == "https://example.com"
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("memory_storage")
+def test_upload_rejects_students_bad_types_and_big_files(client):
+    mentor = MentorFactory.create()
+
+    client.force_login(UserFactory.create())
+    assert (
+        client.post(UPLOADS, {"file": pdf(), "course": mentor.course.pk}).status_code
+        == 403
+    )
+
+    client.force_login(mentor.user)
+    bad_type = client.post(
+        UPLOADS, {"file": pdf("page.html"), "course": mentor.course.pk}
+    )
+    assert bad_type.status_code == 400
+    too_big = client.post(
+        UPLOADS,
+        {"file": pdf(size=MAX_UPLOAD_BYTES + 1), "course": mentor.course.pk},
+    )
+    assert too_big.status_code == 400
+
+
+@pytest.mark.django_db
+def test_create_rejects_refs_outside_library_uploads(client):
+    mentor = MentorFactory.create()
+    client.force_login(mentor.user)
+
+    response = post_json(
+        client,
+        LIBRARY,
+        new_resource_data(mentor.course, file_ref="s3:secrets/keys.txt"),
+    )
+
+    assert response.status_code == 400

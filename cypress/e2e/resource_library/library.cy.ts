@@ -183,6 +183,37 @@ describe("mentor resource library", () => {
       .contains(/waiting for review/i);
   });
 
+  it("should upload a file and submit it for review", () => {
+    cy.setupDB(SEED, "setup_library", { mutate: true });
+    cy.login({ username: "demo_mentor", password: "pass" });
+    cy.intercept("POST", "/api/library/uploads/").as("upload");
+    cy.intercept("POST", "/api/library/resources/").as("create");
+    visitLibrary();
+
+    cy.contains("button", /add resource/i).click();
+    cy.get(".library-modal").within(() => {
+      cy.get('input[placeholder^="e.g."]').type("Recursion notes");
+      // the input is visually hidden inside the drop zone, hence force
+      cy.get(".library-dropzone-input").selectFile(
+        { contents: Cypress.Buffer.from("%PDF-1.4 test"), fileName: "notes.pdf" },
+        { force: true }
+      );
+      cy.contains(".library-dropzone-text", "notes.pdf");
+      cy.contains("button", /add resource/i).click();
+    });
+
+    // the file is uploaded first, then the resource is created with the returned ref
+    cy.wait("@upload").its("response.statusCode").should("eq", 201);
+    cy.wait("@create").then(({ request, response }) => {
+      expect(request.body.fileRef).to.match(/^s3:library\/\d+\/[0-9a-f]{32}\.pdf$/);
+      expect(request.body.resourceType).to.eq("pdf");
+      expect(response?.statusCode).to.eq(201);
+    });
+    mineSection()
+      .contains(".library-card", "Recursion notes")
+      .contains(/waiting for review/i);
+  });
+
   it("should show the server's error in the form", () => {
     cy.setupDB(SEED, "setup_library");
     cy.login({ username: "demo_mentor", password: "pass" });
@@ -196,6 +227,8 @@ describe("mentor resource library", () => {
     cy.contains("button", /add resource/i).click();
     cy.get(".library-modal").within(() => {
       cy.get('input[placeholder^="e.g."]').type("Bad link");
+      // PDF starts on the file upload; switch to pasting a link
+      cy.contains("button", /paste a link instead/i).click();
       cy.get('input[type="url"]').type("https://example.com");
       cy.contains("button", /add resource/i).click();
       cy.contains('[role="alert"]', /must be a link/i).should("be.visible");

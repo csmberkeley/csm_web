@@ -1,3 +1,4 @@
+import re
 from enum import Enum
 
 from django.utils import timezone
@@ -474,10 +475,20 @@ class ResourceCategorySerializer(serializers.ModelSerializer):
         read_only_fields = ["created_by", "created_at"]
 
 
+# the file_ref /library/uploads/ returns: s3:library/<course id>/<32 hex chars>.<ext>
+UPLOADED_FILE_REF = re.compile(r"s3:library/\d+/[0-9a-f]{32}\.[a-z0-9]+")
+
+
 class ResourceVersionSerializer(serializers.ModelSerializer):
 
     def validate_file_ref(self, file_ref):
-        """Only allow http(s) links; file_ref is rendered as a link, so block javascript: urls."""
+        """
+        Allow http(s) links (file_ref is rendered as a link, so this blocks javascript: urls)
+        or a file from /library/uploads/, whose exact name format is checked so a ref can't
+        point anywhere else in the bucket.
+        """
+        if UPLOADED_FILE_REF.fullmatch(file_ref):
+            return file_ref
         if not file_ref.startswith(("http://", "https://")):
             raise serializers.ValidationError(
                 "Must be a link starting with http:// or https://."

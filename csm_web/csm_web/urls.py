@@ -38,3 +38,8 @@ if settings.DJANGO_ENV == settings.DEVELOPMENT:
         settings.STATIC_URL,
         view=cache_control(no_cache=True, must_revalidate=True)(serve),
     )
+    # library uploads saved to local disk when no S3 bucket is configured (see settings.py)
+    urlpatterns += static(
+        settings.LIBRARY_UPLOADS_URL,
+        document_root=settings.STORAGES["library"]["OPTIONS"].get("location", ""),
+    )

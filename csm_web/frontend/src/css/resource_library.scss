@@ -493,3 +493,45 @@ $library-kinds: (
   font-size: 0.75rem;
   color: $library-text;
 }
+
+/* upload drop zone in the add/edit form; the whole zone is a <label> for the file input */
+.library-dropzone {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  padding: 18px 12px;
+  text-align: center;
+  cursor: pointer;
+  border: 1.5px dashed $library-border;
+  border-radius: 8px;
+
+  &:hover,
+  &.dragging {
+    background: rgba($csm-green-darkened, 0.06);
+    border-color: $csm-green-darkened;
+  }
+}
+
+/* visually hidden but still focusable and usable by screen readers */
+.library-dropzone-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.library-dropzone-text {
+  font-size: 0.8rem;
+  color: $library-text;
+  word-break: break-all;
+}
+
+/* "Paste a link instead" / "Upload a file instead" */
+.library-switch {
+  align-self: flex-start;
+  padding: 0;
+  font-size: 0.7rem;
+  text-decoration: underline;
+}
