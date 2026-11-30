@@ -304,6 +304,17 @@ def library_resource_versions(request, pk):
     with transaction.atomic():
         # lock the resource so two simultaneous edits can't both pick the same version number
         LibraryResource.objects.select_for_update().get(pk=resource.pk)
+        # one pending version at a time: with several, approving them out of order
+        # could publish an older one over a newer one
+        if resource.resourceversion_set.filter(
+            status=ResourceVersion.Status.PENDING
+        ).exists():
+            raise ValidationError(
+                {
+                    "error": "This resource already has a version waiting for review. "
+                    "Wait for it to be reviewed before submitting another edit."
+                }
+            )
         latest = resource.resourceversion_set.order_by("-version_number").first()
         version = version_serializer.save(
             version_number=latest.version_number + 1 if latest else 1,
@@ -396,14 +407,38 @@ def review_version(request, pk):
         ResourceVersion.Status.REJECTED,
     ):
         raise ValidationError({"status": ["Must be 'approved' or 'rejected'."]})
-    if version.status != ResourceVersion.Status.PENDING:
-        raise ValidationError({"status": ["This version has already been reviewed."]})
     feedback = request.data.get("feedback", "").strip()
     # checked here so an overlong note is a 400, not a model ValidationError 500 on save
     if len(feedback) > ResourceVersion._meta.get_field("feedback").max_length:
         raise ValidationError({"feedback": ["Keep feedback under 200 characters."]})
 
     with transaction.atomic():
+        # Lock the resource, then re-read the version under the lock. Without this, two
+        # coordinators reviewing at the same moment both see "pending" and the later save
+        # wins, e.g. a version that is published but marked rejected.
+        resource = LibraryResource.objects.select_for_update().get(
+            pk=version.resource_id
+        )
+        version.refresh_from_db()
+        if version.status != ResourceVersion.Status.PENDING:
+            raise ValidationError(
+                {"status": ["This version has already been reviewed."]}
+            )
+        published = resource.published_version_ref
+        # approving an older version after a newer one went live would roll the resource back
+        if (
+            decision == ResourceVersion.Status.APPROVED
+            and published is not None
+            and published.version_number > version.version_number
+        ):
+            raise ValidationError(
+                {
+                    "status": [
+                        "A newer version is already live; reject this one instead."
+                    ]
+                }
+            )
+
         version.status = decision
         version.reviewer = coordinator
         version.feedback = feedback
@@ -411,8 +446,8 @@ def review_version(request, pk):
         version.reviewed_at = timezone.now()
         version.save()
         if decision == ResourceVersion.Status.APPROVED:
-            version.resource.published_version_ref = version
-            version.resource.save()
+            resource.published_version_ref = version
+            resource.save()
     logger.info(
         "<ResourceVersion> Coordinator %s %s version %s of %s",
         request.user,
@@ -847,6 +882,16 @@ def _review_version(request, pk, new_status):
             )
         if version.status != ResourceVersion.Status.PENDING:
             raise ValidationError("Only pending versions can be reviewed.")
+        # same guard as review_version: don't publish an older version over a newer live one
+        published = resource.published_version_ref
+        if (
+            new_status == ResourceVersion.Status.APPROVED
+            and published is not None
+            and published.version_number > version.version_number
+        ):
+            raise ValidationError(
+                "A newer version is already live; reject this one instead."
+            )
 
         version.status = new_status
         version.reviewer = reviewer

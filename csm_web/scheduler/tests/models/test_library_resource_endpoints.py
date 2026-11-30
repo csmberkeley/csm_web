@@ -526,3 +526,84 @@ def test_deleting_a_tag_removes_it_from_resources(client):
     resource.refresh_from_db()
     assert resource.tags == ["week 4"]
     assert client.get(TAGS, {"course": course.pk}).json() == []
+
+
+def pending_edit(resource, version_number, title="edit"):
+    return ResourceVersion.objects.create(
+        resource=resource,
+        version_number=version_number,
+        title=title,
+        file_ref=f"https://example.com/v{version_number}",
+        resource_type="pdf",
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "first, second", [("approved", "rejected"), ("rejected", "approved")]
+)
+def test_second_coordinator_cannot_overturn_a_review(client, first, second):
+    """Two coordinators on the same submission: the second review is refused, not applied."""
+    coordinator = CoordinatorFactory.create()
+    other = CoordinatorFactory.create(course=coordinator.course)
+    resource = publish(coordinator.course, "v1")
+    edit = pending_edit(resource, 2)
+    review = f"/api/library/versions/{edit.pk}/review/"
+
+    client.force_login(coordinator.user)
+    assert post_json(client, review, {"status": first}).status_code == 200
+    client.force_login(other.user)
+    response = post_json(client, review, {"status": second})
+
+    assert response.status_code == 400
+    edit.refresh_from_db()
+    resource.refresh_from_db()
+    assert edit.status == first
+    # published only if the first review approved it
+    assert (resource.published_version_ref == edit) == (first == "approved")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("endpoint", ["review/", "approve/"])
+def test_approving_an_older_version_over_a_newer_one_is_refused(client, endpoint):
+    """Both review APIs: approving v2 after v3 is live would roll the resource back."""
+    coordinator = CoordinatorFactory.create()
+    resource = publish(coordinator.course, "v1")
+    older = pending_edit(resource, 2)
+    newer = pending_edit(resource, 3)
+    client.force_login(coordinator.user)
+    post_json(
+        client, f"/api/library/versions/{newer.pk}/review/", {"status": "approved"}
+    )
+
+    response = post_json(
+        client, f"/api/library/versions/{older.pk}/{endpoint}", {"status": "approved"}
+    )
+
+    assert response.status_code == 400
+    resource.refresh_from_db()
+    assert resource.published_version_ref == newer
+    # the stale version can still be cleared out of the queue
+    assert (
+        post_json(
+            client, f"/api/library/versions/{older.pk}/review/", {"status": "rejected"}
+        ).status_code
+        == 200
+    )
+
+
+@pytest.mark.django_db
+def test_only_one_pending_edit_at_a_time(client):
+    mentor = MentorFactory.create()
+    resource = publish(mentor.course, "v1", uploader=mentor.user)
+    client.force_login(mentor.user)
+    edit = {"title": "v2", "resource_type": "pdf", "file_ref": "https://example.com/v2"}
+
+    assert (
+        post_json(client, f"{LIBRARY}{resource.pk}/versions/", edit).status_code == 201
+    )
+    response = post_json(client, f"{LIBRARY}{resource.pk}/versions/", edit)
+
+    assert response.status_code == 400
+    assert "waiting for review" in response.json()["error"]
+    assert resource.resourceversion_set.filter(status="pending").count() == 1
