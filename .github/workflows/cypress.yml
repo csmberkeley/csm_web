@@ -40,8 +40,28 @@ jobs:
       - name: Install npm dependencies
         run: |
           npm ci
-      - name: Check Django startup
-        run: python -u csm_web/manage.py check
+      - name: Build frontend
+        run: npm run build
+      - name: Start Django and wait for readiness
+        run: |
+          python -u csm_web/manage.py runserver 127.0.0.1:8000 --noreload > "$RUNNER_TEMP/django.log" 2>&1 &
+          django_pid=$!
+          deadline=$((SECONDS + 60))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            if ! kill -0 "$django_pid" 2>/dev/null; then
+              echo "Django exited before becoming ready"
+              cat "$RUNNER_TEMP/django.log"
+              exit 1
+            fi
+            if curl --fail --silent --location --max-time 2 --output /dev/null http://127.0.0.1:8000/; then
+              echo "Django is ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Django did not become ready within 60 seconds"
+          cat "$RUNNER_TEMP/django.log"
+          exit 1
         env:
           SECRET_KEY: ${{ secrets.SECRET_KEY }}
           DJANGO_ENV: dev
@@ -50,9 +70,6 @@ jobs:
         uses: cypress-io/github-action@v6
         with:
           record: true
-          build: npm run build
-          start: python -u csm_web/manage.py runserver 127.0.0.1:8000 --noreload
-          wait-on: http://127.0.0.1:8000
           browser: chrome
           parallel: true
           group: Tests on Chrome
@@ -66,6 +83,12 @@ jobs:
           # better cypress run titles
           COMMIT_INFO_MESSAGE: ${{github.event.pull_request.title}}
           COMMIT_INFO_SHA: ${{github.event.pull_request.head.sha}}
+      - name: Show Django server log
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/django.log" ]; then
+            cat "$RUNNER_TEMP/django.log"
+          fi
 
   cypress-run-firefox:
     name: Firefox tests (${{ matrix.containers }})
@@ -96,8 +119,28 @@ jobs:
       - name: Install npm dependencies
         run: |
           npm ci
-      - name: Check Django startup
-        run: python -u csm_web/manage.py check
+      - name: Build frontend
+        run: npm run build
+      - name: Start Django and wait for readiness
+        run: |
+          python -u csm_web/manage.py runserver 127.0.0.1:8000 --noreload > "$RUNNER_TEMP/django.log" 2>&1 &
+          django_pid=$!
+          deadline=$((SECONDS + 60))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            if ! kill -0 "$django_pid" 2>/dev/null; then
+              echo "Django exited before becoming ready"
+              cat "$RUNNER_TEMP/django.log"
+              exit 1
+            fi
+            if curl --fail --silent --location --max-time 2 --output /dev/null http://127.0.0.1:8000/; then
+              echo "Django is ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Django did not become ready within 60 seconds"
+          cat "$RUNNER_TEMP/django.log"
+          exit 1
         env:
           SECRET_KEY: ${{ secrets.SECRET_KEY }}
           DJANGO_ENV: dev
@@ -106,9 +149,6 @@ jobs:
         uses: cypress-io/github-action@v6
         with:
           record: true
-          build: npm run build
-          start: python -u csm_web/manage.py runserver 127.0.0.1:8000 --noreload
-          wait-on: http://127.0.0.1:8000
           browser: firefox
           parallel: true
           group: Tests on Firefox
@@ -122,3 +162,9 @@ jobs:
           # better cypress run titles
           COMMIT_INFO_MESSAGE: ${{github.event.pull_request.title}}
           COMMIT_INFO_SHA: ${{github.event.pull_request.head.sha}}
+      - name: Show Django server log
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/django.log" ]; then
+            cat "$RUNNER_TEMP/django.log"
+          fi
