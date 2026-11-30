@@ -408,8 +408,10 @@ $library-kinds: (
 }
 
 .library-type-picker {
+  // one equal column per type button, so the row stays full width if FORM_TYPES changes
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   gap: 6px;
 }
 
