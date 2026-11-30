@@ -535,3 +535,66 @@ $library-kinds: (
   font-size: 0.7rem;
   text-decoration: underline;
 }
+
+/* ---- course topic tags ---- */
+
+.library-header-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+/* a tag on a card, and in the coordinator's tag list */
+.library-tag {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 1px 8px;
+  font-size: 0.65rem;
+  color: $csm-green-darkened;
+  background: rgba($csm-green-darkened, 0.1);
+  border-radius: 999px;
+}
+
+.library-card-tags,
+.library-tag-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.library-tag-remove {
+  padding: 0;
+  font-size: 0.8rem;
+  line-height: 1;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.library-tag-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  margin-bottom: 24px;
+  border: 1px dashed $library-border;
+  border-radius: 10px;
+}
+
+.library-tag-add {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.library-tag-filter {
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: 0.75rem;
+  background: white;
+  border: 1px solid $library-border;
+  border-radius: 999px;
+}

@@ -9,6 +9,7 @@ import {
   resourceKind,
   safeHref,
   safeUrl,
+  topicTags,
   weekOf
 } from "./libraryTypes";
 
@@ -63,6 +64,15 @@ export const ResourceCard = ({ resource, onEdit, onArchive, actions }: ResourceC
         <h3 className="library-card-title">{resource.title}</h3>
         {resource.description && <p className="library-card-description">{resource.description}</p>}
         <p className="library-card-meta">{meta.join(" · ")}</p>
+        {topicTags(resource).length > 0 && (
+          <div className="library-card-tags">
+            {topicTags(resource).map(tag => (
+              <span key={tag} className="library-tag">
+                {tag}
+              </span>
+            ))}
+          </div>
+        )}
         {"status" in resource && resource.status === "rejected" && (
           <p className="library-card-feedback">
             <span className="library-status library-status-rejected">Not approved</span>

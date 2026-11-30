@@ -3,7 +3,12 @@
  */
 
 import { useMutation, UseMutationResult, useQuery, useQueryClient, UseQueryResult } from "@tanstack/react-query";
-import { LibraryResource, MySubmission, PendingVersion } from "../../components/resource_library/libraryTypes";
+import {
+  LibraryResource,
+  LibraryTag,
+  MySubmission,
+  PendingVersion
+} from "../../components/resource_library/libraryTypes";
 import { fetchNormalized, fetchWithMethod, HTTP_METHODS } from "../api";
 import { handleError, handlePermissionsError, handleRetry, ServerError } from "./helpers";
 
@@ -86,6 +91,26 @@ export const useMySubmissions = (
   return queryResult;
 };
 
+/** The course's topic tags (coordinator-managed), alphabetical. Anyone can read them. */
+export const useLibraryTags = (courseId: number | undefined): UseQueryResult<LibraryTag[], ServerError> => {
+  const queryResult = useQuery<LibraryTag[], Error>(
+    ["library", courseId, "tags"],
+    async () => {
+      const response = await fetchNormalized("/library/tags", new URLSearchParams({ course: `${courseId}` }));
+      if (response.ok) {
+        return await response.json();
+      } else {
+        handlePermissionsError(response.status);
+        throw new ServerError(`Failed to fetch tags for course ${courseId}`);
+      }
+    },
+    { enabled: courseId !== undefined, retry: handleRetry }
+  );
+
+  handleError(queryResult);
+  return queryResult;
+};
+
 /* ===== Mutations ===== */
 
 /**
@@ -115,12 +140,13 @@ export interface ResourceFields {
 const useLibraryPost = <T,>(
   courseId: number | undefined,
   endpoint: (data: T) => string,
-  failure: string
+  failure: string,
+  method: string = HTTP_METHODS.POST
 ): UseMutationResult<void, Error, T> => {
   const queryClient = useQueryClient();
   const mutationResult = useMutation<void, Error, T>(
     async (data: T) => {
-      const response = await fetchWithMethod(endpoint(data), HTTP_METHODS.POST, data);
+      const response = await fetchWithMethod(endpoint(data), method, data);
       if (response.ok) {
         return;
       }
@@ -210,3 +236,16 @@ export const useUploadLibraryFileMutation = (): UseMutationResult<string, Error,
   }
   return mutationResult;
 };
+
+/** Add a topic tag to the course's list. Coordinators only. */
+export const useAddLibraryTagMutation = (courseId: number | undefined) =>
+  useLibraryPost<{ course: number; name: string }>(courseId, () => "/library/tags", "Failed to add tag");
+
+/** Delete a topic tag; the server also removes it from the course's resources. Coordinators only. */
+export const useDeleteLibraryTagMutation = (courseId: number | undefined) =>
+  useLibraryPost<{ tagId: number }>(
+    courseId,
+    ({ tagId }) => `/library/tags/${tagId}`,
+    "Failed to delete tag",
+    HTTP_METHODS.DELETE
+  );

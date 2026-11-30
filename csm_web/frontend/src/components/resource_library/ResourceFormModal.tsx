@@ -3,6 +3,7 @@ import React, { useState } from "react";
 import {
   useCreateLibraryResourceMutation,
   useEditLibraryResourceMutation,
+  useLibraryTags,
   useUploadLibraryFileMutation
 } from "../../utils/queries/library";
 import Modal from "../Modal";
@@ -16,8 +17,10 @@ const MAX_UPLOAD_MB = 10;
 /**
  * Types offered in the form, per the design. `backendType` is what the API accepts today
  * ("pdf" | "file"); the card infers PNG vs. code vs. link from the file extension or link.
- * `accept` filters the file picker (the server's UPLOAD_EXTENSIONS is the real check);
+ * `accept` filters the file picker (the server's UPLOAD_SIGNATURES is the real check);
  * Link has none because it's always a pasted url.
+ * There's no Code type: code files can't be checked like PDFs and images, so code is
+ * shared as a Link (e.g. to GitHub) and still shows with the Code badge.
  */
 const FORM_TYPES: { kind: ResourceKind; label: string; backendType: string; placeholder: string; accept?: string }[] = [
   {
@@ -34,14 +37,7 @@ const FORM_TYPES: { kind: ResourceKind; label: string; backendType: string; plac
     placeholder: "https://… link to the image",
     accept: ".png,.jpg,.jpeg,.gif"
   },
-  { kind: "link", label: "Link", backendType: "file", placeholder: "https://" },
-  {
-    kind: "code",
-    label: "Code",
-    backendType: "file",
-    placeholder: "https://… link to the code file",
-    accept: ".py,.java,.scm,.sql,.c,.h,.js,.ts,.ipynb,.txt,.zip"
-  }
+  { kind: "link", label: "Link", backendType: "file", placeholder: "https://" }
 ];
 
 interface ResourceFormModalProps {
@@ -63,11 +59,12 @@ export const ResourceFormModal = ({
   onSubmitted
 }: ResourceFormModalProps): React.ReactElement => {
   const isEdit = resource !== undefined;
-  // video has no button of its own; it's added as a Link, so edit it as one
+  // video and code have no button of their own; they're added as a Link, so edit them as one
   const initialKind = resource ? resourceKind(resource) : "pdf";
+  const formKind = initialKind === "video" || initialKind === "code" ? "link" : initialKind;
   const initialIndex = Math.max(
     0,
-    FORM_TYPES.findIndex(t => t.kind === (initialKind === "video" ? "link" : initialKind))
+    FORM_TYPES.findIndex(t => t.kind === formKind)
   );
 
   const [title, setTitle] = useState(resource?.title ?? "");
@@ -82,6 +79,8 @@ export const ResourceFormModal = ({
   const [wantsLink, setWantsLink] = useState(isEdit && !existingUpload);
   const [dragging, setDragging] = useState(false);
   const [week, setWeek] = useState("");
+  const [pickedTags, setPickedTags] = useState<string[]>([]);
+  const { data: courseTags } = useLibraryTags(courseId);
 
   const createMutation = useCreateLibraryResourceMutation(courseId);
   const editMutation = useEditLibraryResourceMutation(courseId);
@@ -129,7 +128,7 @@ export const ResourceFormModal = ({
     } else {
       createMutation.mutate(
         // week is stored as a tag because LibraryResource has no week field
-        { ...fields, course: courseId, tags: week ? [`week ${week}`] : [] },
+        { ...fields, course: courseId, tags: [...(week ? [`week ${week}`] : []), ...pickedTags] },
         { onSuccess: onSubmitted }
       );
     }
@@ -184,7 +183,7 @@ export const ResourceFormModal = ({
               );
             })}
           </div>
-          <span className="library-hint">Videos can be added as a Link (YouTube, Google Drive, etc.).</span>
+          <span className="library-hint">Add videos and code as a Link (YouTube, Google Drive, GitHub, etc.).</span>
         </div>
 
         {usingUpload ? (
@@ -257,6 +256,29 @@ export const ResourceFormModal = ({
               ))}
             </select>
           </label>
+        )}
+
+        {/* topic tags, like week, live on the resource rather than the version, so only on create */}
+        {!isEdit && courseTags && courseTags.length > 0 && (
+          <div className="library-field">
+            <span className="library-field-label">Topics</span>
+            <div className="library-tag-picker" role="group" aria-label="Topics">
+              {courseTags.map(({ id, name }) => {
+                const picked = pickedTags.includes(name);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={picked}
+                    className={`library-chip ${picked ? "active" : ""}`}
+                    onClick={() => setPickedTags(picked ? pickedTags.filter(t => t !== name) : [...pickedTags, name])}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         )}
 
         {isEdit && <span className="library-hint">Your changes go live once a coordinator approves them.</span>}

@@ -51,6 +51,8 @@ urlpatterns += [
     path("library/pending/", views.resource_lib.pending_versions),
     path("library/mine/", views.resource_lib.my_submissions),
     path("library/uploads/", views.resource_lib.upload_library_file),
+    path("library/tags/", views.resource_lib.library_tags),
+    path("library/tags/<int:pk>/", views.resource_lib.library_tag_detail),
     path(
         "library/resources/<int:pk>/archive/",
         views.resource_lib.archive_resource,

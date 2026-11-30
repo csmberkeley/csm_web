@@ -1,9 +1,11 @@
 import os
+import re
 import uuid
 from datetime import timedelta
 
+from django.core.exceptions import ValidationError as ModelValidationError
 from django.core.files.storage import storages
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -17,34 +19,29 @@ from rest_framework.exceptions import (
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
-from ..models import Coordinator, LibraryResource, Mentor, ResourceVersion
+from ..models import Coordinator, LibraryResource, LibraryTag, Mentor, ResourceVersion
 from ..serializers import LibraryResourceSerializer, ResourceVersionSerializer
 from .utils import logger
+
+# the week picker's tags; reserved, so coordinators can't make a topic tag that looks like one
+WEEK_TAG = re.compile(r"week \d+")
 
 # file_refs for uploaded files are "s3:<storage name>" rather than a url, because the
 # bucket is private: a stored url would either be public or expire. A fresh signed
 # link is made each time the resource is listed (see file_url).
 UPLOAD_REF_PREFIX = "s3:"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
-# what the form's PDF / PNG / Code types need; html and svg are left out because a
-# browser would run scripts in them
-UPLOAD_EXTENSIONS = {
-    "pdf",
-    "png",
-    "jpg",
-    "jpeg",
-    "gif",
-    "txt",
-    "py",
-    "java",
-    "scm",
-    "sql",
-    "c",
-    "h",
-    "js",
-    "ts",
-    "ipynb",
-    "zip",
+# Uploadable types (the form's PDF and image types) and the bytes each file must start
+# with. The extension alone is just a name the uploader chose, so a renamed .exe or
+# .html would pass; checking the header means a ".pdf" really is a PDF. Code and other
+# text files aren't uploadable since they have no header to check (link them instead),
+# and html/svg are left out because a browser would run scripts in them.
+UPLOAD_SIGNATURES = {
+    "pdf": (b"%PDF-",),
+    "png": (b"\x89PNG\r\n\x1a\n",),
+    "jpg": (b"\xff\xd8\xff",),
+    "jpeg": (b"\xff\xd8\xff",),
+    "gif": (b"GIF87a", b"GIF89a"),
 }
 
 
@@ -143,6 +140,21 @@ def create_library_resource(request):
 
     if not (is_mentor or is_coordinator):
         raise PermissionDenied("You must be a mentor or coordinator for this course.")
+
+    # topic tags come from the course's coordinator-managed list (see library_tags);
+    # "week N" is always allowed since the form's week picker sends it
+    allowed = set(
+        LibraryTag.objects.filter(course=course).values_list("name", flat=True)
+    )
+    unknown = [
+        tag
+        for tag in resource_serializer.validated_data.get("tags", [])
+        if tag not in allowed and not WEEK_TAG.fullmatch(tag)
+    ]
+    if unknown:
+        raise ValidationError(
+            {"tags": [f"Not a tag for this course: {', '.join(unknown)}."]}
+        )
 
     version_data = {
         # .get so a missing field becomes a 400 from the serializer instead of a KeyError 500
@@ -509,7 +521,7 @@ def upload_library_file(request):
     Mentors and coordinators of the course only.
 
     form data:
-    file - at most 10 MB, with an extension in UPLOAD_EXTENSIONS
+    file - at most 10 MB, a pdf or image whose contents match its extension (UPLOAD_SIGNATURES)
     course - course id
     """
     upload = request.FILES.get("file")
@@ -526,10 +538,16 @@ def upload_library_file(request):
         raise PermissionDenied("You must be a mentor or coordinator for this course.")
 
     extension = os.path.splitext(upload.name)[1].lower().lstrip(".")
-    if extension not in UPLOAD_EXTENSIONS:
+    if extension not in UPLOAD_SIGNATURES:
         raise ValidationError({"file": [f"Can't upload .{extension or '?'} files."]})
     if upload.size > MAX_UPLOAD_BYTES:
         raise ValidationError({"file": ["Files must be 10 MB or smaller."]})
+    header = upload.read(8)
+    upload.seek(0)  # rewind so the whole file is saved below
+    if not header.startswith(UPLOAD_SIGNATURES[extension]):
+        raise ValidationError(
+            {"file": [f"This file isn't a valid .{extension}; it may be renamed."]}
+        )
 
     # a random name, so uploads never overwrite each other and the user's filename
     # (which could be anything) never becomes part of the path
@@ -540,3 +558,69 @@ def upload_library_file(request):
     return Response(
         {"file_ref": UPLOAD_REF_PREFIX + name}, status=status.HTTP_201_CREATED
     )
+
+
+@api_view(["GET", "POST"])
+def library_tags(request):
+    """
+    Endpoint: /api/library/tags/?course=<id>
+    GET: the course's topic tags, alphabetical; anyone can read them (for filtering).
+    POST: add a tag. Coordinators of the course only, so the list stays curated.
+
+    request data (POST): course, name
+    """
+    if request.method == "GET":
+        course_id = request.query_params.get("course", "")
+        if not course_id.isdigit():
+            raise ValidationError({"course": ["Must be an integer id."]})
+        return Response(
+            list(LibraryTag.objects.filter(course_id=course_id).values("id", "name"))
+        )
+
+    course_id = str(request.data.get("course", ""))
+    if not course_id.isdigit():
+        raise ValidationError({"course": ["Must be an integer id."]})
+    if not Coordinator.objects.filter(user=request.user, course_id=course_id).exists():
+        raise PermissionDenied("Only coordinators can add tags.")
+
+    # same cleanup as LibraryResourceSerializer.validate_tags, so names match what's stored
+    name = str(request.data.get("name", "")).strip().lower()
+    max_length = LibraryTag._meta.get_field("name").max_length
+    if not name or len(name) > max_length:
+        raise ValidationError({"name": [f"Tags must be 1-{max_length} characters."]})
+    if WEEK_TAG.fullmatch(name):
+        raise ValidationError({"name": ["Week tags are added with the week picker."]})
+
+    try:
+        # atomic so the failed insert doesn't break the request's transaction
+        with transaction.atomic():
+            tag = LibraryTag.objects.create(course_id=course_id, name=name)
+    # ValidatingModel's full_clean catches a duplicate before the insert; IntegrityError
+    # covers two coordinators adding the same tag at the same moment
+    except (ModelValidationError, IntegrityError) as error:
+        raise ValidationError({"name": [f'"{name}" is already a tag.']}) from error
+    logger.info("<LibraryTag> Coordinator %s added tag %s", request.user, name)
+    return Response({"id": tag.id, "name": tag.name}, status=status.HTTP_201_CREATED)
+
+
+@api_view(["DELETE"])
+def library_tag_detail(request, pk):
+    """
+    Endpoint: /api/library/tags/<pk>/
+    Delete a tag and take it off the course's resources, so no card shows a tag that
+    can't be picked or filtered anymore. Coordinators of the course only.
+    """
+    tag = get_object_or_404(LibraryTag, pk=pk)
+    if not is_course_coordinator(request.user, tag.course):
+        raise PermissionDenied("Only coordinators can delete tags.")
+
+    with transaction.atomic():
+        tagged = LibraryResource.objects.filter(
+            course=tag.course, tags__contains=[tag.name]
+        )
+        for resource in tagged:
+            resource.tags = [t for t in resource.tags if t != tag.name]
+            resource.save()
+        tag.delete()
+    logger.info("<LibraryTag> Coordinator %s deleted tag %s", request.user, tag.name)
+    return Response(status=status.HTTP_204_NO_CONTENT)

@@ -596,6 +596,29 @@ class LibraryResource(ValidatingModel):
                     }
                 )
 
+
+class LibraryTag(ValidatingModel):
+    """
+    A topic tag a course's coordinators allow on its library resources (e.g. "recursion").
+    Resources store tag names in LibraryResource.tags; this table is the allowed list, so
+    mentors pick from it instead of typing free text. "week N" tags are separate and
+    always allowed.
+    """
+
+    course = models.ForeignKey("Course", on_delete=models.CASCADE)
+    # matches the max_length of LibraryResource.tags entries
+    name = models.CharField(max_length=20)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["course", "name"], name="unique_library_tag_per_course"
+            )
+        ]
+
+
 class ResourceVersion(ValidatingModel):
     class ResourceType(models.TextChoices):
         PDF = "pdf"

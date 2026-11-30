@@ -112,6 +112,17 @@ export function resourceKind(resource: Displayable): ResourceKind {
  * The week tag the add form sets, displayed as "Week 4". The model has no week field, and
  * the serializer lowercases tags, so it is stored as "week 4".
  */
+/** Shape of GET /api/library/tags: one of a course's coordinator-managed topic tags. */
+export interface LibraryTag {
+  id: number;
+  name: string;
+}
+
+/** The resource's topic tags, i.e. everything but its "week N" tag (shown separately). */
+export function topicTags(resource: Displayable): string[] {
+  return resource.tags.filter(tag => !/^week \d+$/i.test(tag));
+}
+
 export function weekOf(resource: Displayable): string | undefined {
   const match = resource.tags.map(tag => /^week (\d+)$/i.exec(tag)).find(Boolean);
   return match ? `Week ${match[1]}` : undefined;
