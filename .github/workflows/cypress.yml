@@ -40,13 +40,19 @@ jobs:
       - name: Install npm dependencies
         run: |
           npm ci
+      - name: Check Django startup
+        run: python -u csm_web/manage.py check
+        env:
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          DJANGO_ENV: dev
+          POSTGRES_PASSWORD: postgres
       - name: Run Cypress
         uses: cypress-io/github-action@v6
         with:
           record: true
           build: npm run build
-          start: python csm_web/manage.py runserver
-          wait-on: http://localhost:8000
+          start: python -u csm_web/manage.py runserver 127.0.0.1:8000 --noreload
+          wait-on: http://127.0.0.1:8000
           browser: chrome
           parallel: true
           group: Tests on Chrome
@@ -90,13 +96,19 @@ jobs:
       - name: Install npm dependencies
         run: |
           npm ci
+      - name: Check Django startup
+        run: python -u csm_web/manage.py check
+        env:
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          DJANGO_ENV: dev
+          POSTGRES_PASSWORD: postgres
       - name: Run Cypress
         uses: cypress-io/github-action@v6
         with:
           record: true
           build: npm run build
-          start: python csm_web/manage.py runserver
-          wait-on: http://localhost:8000
+          start: python -u csm_web/manage.py runserver 127.0.0.1:8000 --noreload
+          wait-on: http://127.0.0.1:8000
           browser: firefox
           parallel: true
           group: Tests on Firefox
