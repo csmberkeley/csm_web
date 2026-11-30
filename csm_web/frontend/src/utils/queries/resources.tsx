@@ -46,8 +46,13 @@ export const useCreateResourceMutation = (courseId: number): UseMutationResult<v
       }
 
       if (response.status === 400) {
-        console.error(await response.json());
-        throw new ServerError("The resource contains invalid data. Check the fields and try again.");
+        const errors = await response.json().catch(() => ({}));
+
+        const message = Object.values(errors ?? {})
+          .map(value => (Array.isArray(value) ? value.join(" ") : String(value)))
+          .join(" ");
+
+        throw new ServerError(message || "The resource contains invalid data. Check the fields and try again.");
       }
 
       handlePermissionsError(response.status);
@@ -78,8 +83,13 @@ export const useUpdateResourceMutation = (courseId: number): UseMutationResult<v
       }
 
       if (response.status === 400) {
-        console.error(await response.json());
-        throw new ServerError("The resource contains invalid data. Check the fields and try again.");
+        const errors = await response.json().catch(() => ({}));
+
+        const message = Object.values(errors ?? {})
+          .map(value => (Array.isArray(value) ? value.join(" ") : String(value)))
+          .join(" ");
+
+        throw new ServerError(message || "The resource contains invalid data. Check the fields and try again.");
       }
 
       handlePermissionsError(response.status);
