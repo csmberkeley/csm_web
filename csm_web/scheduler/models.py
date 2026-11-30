@@ -502,9 +502,10 @@ class Resource(ValidatingModel):
 
     def clean(self):
         super().clean()
-        if self.course_id and Course.objects.filter(
-            pk=self.course_id, is_restricted=True
-        ).exists():
+        if (
+            self.course_id
+            and Course.objects.filter(pk=self.course_id, is_restricted=True).exists()
+        ):
             raise ValidationError(
                 {
                     "course": (
@@ -513,11 +514,14 @@ class Resource(ValidatingModel):
                 }
             )
 
+
 class ResourceCategory(ValidatingModel):
     name = models.CharField(max_length=100)
     description = models.CharField(
-        blank=True, max_length=260, 
-        help_text="A description for this resource category.")
+        blank=True,
+        max_length=260,
+        help_text="A description for this resource category.",
+    )
     course = models.ForeignKey("Course", on_delete=models.CASCADE)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
@@ -528,16 +532,17 @@ class ResourceCategory(ValidatingModel):
         ordering = ["created_at"]
         constraints = [
             models.UniqueConstraint(
-                fields = ["course", "name"],
-                name = "unique_resource_category_name_per_course"
+                fields=["course", "name"],
+                name="unique_resource_category_name_per_course",
             )
         ]
 
     def clean(self):
         super().clean()
-        if self.course_id and Course.objects.filter(
-            pk=self.course_id, is_restricted=True
-        ).exists():
+        if (
+            self.course_id
+            and Course.objects.filter(pk=self.course_id, is_restricted=True).exists()
+        ):
             raise ValidationError(
                 {
                     "course": (
@@ -568,9 +573,10 @@ class LibraryResource(ValidatingModel):
 
     def clean(self):
         super().clean()
-        if self.course_id and Course.objects.filter(
-            pk=self.course_id, is_restricted=True
-        ).exists():
+        if (
+            self.course_id
+            and Course.objects.filter(pk=self.course_id, is_restricted=True).exists()
+        ):
             raise ValidationError(
                 {
                     "course": (
@@ -579,9 +585,11 @@ class LibraryResource(ValidatingModel):
                 }
             )
         if self.category_id is not None and self.course_id is not None:
-            category_course_id = ResourceCategory.objects.filter(
-                pk=self.category_id
-            ).values_list("course_id", flat=True).first()
+            category_course_id = (
+                ResourceCategory.objects.filter(pk=self.category_id)
+                .values_list("course_id", flat=True)
+                .first()
+            )
             course_exists = Course.objects.filter(pk=self.course_id).exists()
             if (
                 category_course_id is not None
@@ -623,21 +631,26 @@ class ResourceVersion(ValidatingModel):
     class ResourceType(models.TextChoices):
         PDF = "pdf"
         FILE = "file"
+
     class Status(models.TextChoices):
         PENDING = "pending"
         APPROVED = "approved"
         REJECTED = "rejected"
+
     resource = models.ForeignKey(LibraryResource, on_delete=models.CASCADE)
     version_number = models.PositiveSmallIntegerField(default=1)
     title = models.CharField(blank=True, max_length=100)
     description = models.CharField(blank=True, max_length=260)
     file_ref = models.CharField(blank=True, max_length=300)
     resource_type = models.CharField(max_length=20, choices=ResourceType.choices)
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING
+    )
     reviewer = models.ForeignKey(
         "Coordinator", on_delete=models.SET_NULL, null=True, blank=True
     )
     feedback = models.CharField(max_length=200, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
     timestamp = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -645,15 +658,18 @@ class ResourceVersion(ValidatingModel):
         constraints = [
             models.UniqueConstraint(
                 fields=["resource", "version_number"],
-                name = "unique_version_number_per_resource"
+                name="unique_version_number_per_resource",
             )
         ]
 
     def clean(self):
         super().clean()
-        if self.resource_id and LibraryResource.objects.filter(
-            pk=self.resource_id, course__is_restricted=True
-        ).exists():
+        if (
+            self.resource_id
+            and LibraryResource.objects.filter(
+                pk=self.resource_id, course__is_restricted=True
+            ).exists()
+        ):
             raise ValidationError(
                 {
                     "resource": (

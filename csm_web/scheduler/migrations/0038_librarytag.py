@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("scheduler", "0036_resourcecategory_libraryresource_resourceversion_and_more"),
+        ("scheduler", "0037_resourceversion_reviewed_at"),
     ]
 
     operations = [

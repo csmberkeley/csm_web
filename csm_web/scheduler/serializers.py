@@ -474,6 +474,36 @@ class ResourceCategorySerializer(serializers.ModelSerializer):
         fields = ["id", "name", "description", "course", "created_by", "created_at"]
         read_only_fields = ["created_by", "created_at"]
 
+    def validate_name(self, name):
+        """Strip whitespace and reject blank names."""
+        name = name.strip()
+        if not name:
+            raise serializers.ValidationError("Category name cannot be blank.")
+        return name
+
+    def validate_course(self, course):
+        """A category stays in the course it was made for."""
+        if self.instance is not None and course != self.instance.course:
+            raise serializers.ValidationError(
+                "A category cannot be moved to a different course."
+            )
+        return course
+
+    def validate(self, attrs):
+        course = attrs.get("course", getattr(self.instance, "course", None))
+        name = attrs.get("name", getattr(self.instance, "name", None))
+        if course is not None and name is not None:
+            duplicates = ResourceCategory.objects.filter(
+                course=course, name__iexact=name
+            )
+            if self.instance is not None:
+                duplicates = duplicates.exclude(pk=self.instance.pk)
+            if duplicates.exists():
+                raise serializers.ValidationError(
+                    {"name": "A category with this name already exists in the course."}
+                )
+        return attrs
+
 
 # the file_ref /library/uploads/ returns: s3:library/<course id>/<32 hex chars>.<ext>
 UPLOADED_FILE_REF = re.compile(r"s3:library/\d+/[0-9a-f]{32}\.[a-z0-9]+")
@@ -508,6 +538,7 @@ class ResourceVersionSerializer(serializers.ModelSerializer):
             "status",
             "reviewer",
             "feedback",
+            "reviewed_at",
             "timestamp",
         ]
         read_only_fields = [
@@ -515,6 +546,7 @@ class ResourceVersionSerializer(serializers.ModelSerializer):
             "status",
             "reviewer",
             "feedback",
+            "reviewed_at",
             "timestamp",
         ]
 

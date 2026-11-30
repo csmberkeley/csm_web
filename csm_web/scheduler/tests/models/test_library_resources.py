@@ -1,7 +1,7 @@
+# pylint: disable=missing-function-docstring
 import pytest
 from django.core.exceptions import ValidationError
 from django.utils import timezone
-
 from scheduler.factories import CourseFactory
 from scheduler.models import Course, LibraryResource, ResourceCategory
 
