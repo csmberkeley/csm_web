@@ -11,6 +11,9 @@ router.register(r"profiles", views.ProfileViewSet, basename="profile")
 router.register(r"spacetimes", views.SpacetimeViewSet, basename="spacetime")
 router.register(r"users", views.UserViewSet, basename="user")
 router.register(r"resources", views.ResourceViewSet, basename="resource")
+router.register(
+    r"library/categories", views.ResourceCategoryViewSet, basename="library-category"
+)
 
 urlpatterns = router.urls
 
@@ -39,4 +42,36 @@ urlpatterns += [
     path("coord/<int:pk>/mentors/", views.coord.view_mentors),
     path("coord/<int:pk>/section/", views.coord.delete_section),
     path("export/", views.export_data),
+    path(
+        "library/resources/",
+        views.resource_lib.library_resources,
+        name="library-resources",
+    ),
+    path(
+        "library/resources/<int:pk>/versions/",
+        views.resource_lib.library_resource_versions,
+    ),
+    path("library/pending/", views.resource_lib.pending_versions),
+    path("library/mine/", views.resource_lib.my_submissions),
+    path("library/uploads/", views.resource_lib.upload_library_file),
+    path("library/tags/", views.resource_lib.library_tags),
+    path("library/tags/<int:pk>/", views.resource_lib.library_tag_detail),
+    path(
+        "library/resources/<int:pk>/archive/",
+        views.resource_lib.archive_resource,
+    ),
+    path("library/versions/<int:pk>/review/", views.resource_lib.review_version),
+    path(
+        "library/resources/pending/", views.resource_lib.pending, name="library-pending"
+    ),
+    path(
+        "library/versions/<int:pk>/approve/",
+        views.resource_lib.approve,
+        name="library-approve",
+    ),
+    path(
+        "library/versions/<int:pk>/reject/",
+        views.resource_lib.reject,
+        name="library-reject",
+    ),
 ]

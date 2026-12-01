@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/2.1/ref/settings/
 """
 
 import os
+import tempfile
 
 import sentry_sdk
 from factory.django import DjangoModelFactory
@@ -180,6 +181,27 @@ STORAGES = {
         "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
     },
 }
+
+# Resource library uploads. The bucket blocks public access, so unlike "default" this
+# storage hands out signed links that expire (querystring_auth); an hour is long enough
+# to open a file from the page and short enough that a leaked link stops working.
+LIBRARY_UPLOADS_URL = "/library-uploads/"
+if AWS_STORAGE_BUCKET_NAME:
+    STORAGES["library"] = {
+        "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
+        "OPTIONS": {"querystring_auth": True, "querystring_expire": 3600},
+    }
+else:
+    # no bucket configured (e.g. a fresh checkout or CI): keep uploads on local disk so
+    # the feature still works; csm_web/urls.py serves them in development. The temp dir
+    # because docker mounts the repo read-only; files there don't survive a restart.
+    STORAGES["library"] = {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "OPTIONS": {
+            "location": os.path.join(tempfile.gettempdir(), "csm_library_uploads"),
+            "base_url": LIBRARY_UPLOADS_URL,
+        },
+    }
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/2.1/howto/static-files/
