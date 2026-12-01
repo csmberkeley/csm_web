@@ -24,7 +24,6 @@ from .models import (
     Worksheet,
     day_to_number,
 )
-from .utils.sign_document import signed_worksheet_file_url
 
 
 class Role(Enum):
@@ -428,16 +427,6 @@ class WorksheetSerializer(serializers.ModelSerializer):
     """
     Serializer for Worksheet objects
     """
-
-    solution_file = serializers.SerializerMethodField()
-
-    def get_solution_file(self, worksheet):
-        """Signed link made per request; None outside the worksheet's window."""
-        return signed_worksheet_file_url(
-            worksheet.solution_file,
-            worksheet,
-            self.context.get("is_coordinator", False),
-        )
 
     class Meta:
         model = Worksheet

@@ -146,23 +146,27 @@ class ResourceViewSet(viewsets.GenericViewSet, APIView):
             is_coordinator = request.user.is_authenticated and course.is_coordinator(
                 request.user
             )
+
             if is_coordinator:
                 visible_worksheets = Worksheet.objects.all()
             else:
                 now = timezone.now()
+
                 visible_worksheets = Worksheet.objects.filter(
                     models.Q(start_time__lte=now),
                     models.Q(end_time__isnull=True) | models.Q(end_time__gt=now),
                 )
-            return Response(
+
+            response = Response(
                 ResourceSerializer(
                     resources.prefetch_related(
                         models.Prefetch("worksheet_set", queryset=visible_worksheets)
                     ),
                     many=True,
-                    context={"is_coordinator": is_coordinator},
                 ).data
             )
+            response["Cache-Control"] = "private, no-store"
+            return response
 
         if request.method in ("PUT", "POST"):
             # replace database entry for current course resources

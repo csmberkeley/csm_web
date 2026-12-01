@@ -54,7 +54,6 @@ export const useCreateResourceMutation = (courseId: number): UseMutationResult<v
 
         throw new ServerError(message || "The resource contains invalid data. Check the fields and try again.");
       }
-
       handlePermissionsError(response.status);
       throw new ServerError(`Failed to create resource for course ${courseId}`);
     },
