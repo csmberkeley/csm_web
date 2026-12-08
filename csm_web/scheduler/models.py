@@ -4,12 +4,12 @@ import re
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
-from django.core.exceptions import ObjectDoesNotExist
+from django.contrib.postgres.fields import ArrayField
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import models
 from django.db.models.fields.related_descriptors import ReverseOneToOneDescriptor
 from django.dispatch import receiver
 from django.utils import timezone
-from rest_framework.serializers import ValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -492,7 +492,7 @@ def worksheet_path(instance, filename):
 
 
 class Resource(ValidatingModel):
-    course = models.ForeignKey(Course, on_delete=models.CASCADE)
+    course = models.ForeignKey("Course", on_delete=models.CASCADE)
     week_num = models.PositiveSmallIntegerField()
     date = models.DateField()
     topics = models.CharField(blank=True, max_length=100)
@@ -502,9 +502,180 @@ class Resource(ValidatingModel):
 
     def clean(self):
         super().clean()
-        if self.course.is_restricted:
-            raise NotImplementedError(
-                "Resources currently cannot be associated with a restricted course."
+        if (
+            self.course_id
+            and Course.objects.filter(pk=self.course_id, is_restricted=True).exists()
+        ):
+            raise ValidationError(
+                {
+                    "course": (
+                        "Resources currently cannot be associated with a restricted course."
+                    )
+                }
+            )
+
+
+class ResourceCategory(ValidatingModel):
+    name = models.CharField(max_length=100)
+    description = models.CharField(
+        blank=True,
+        max_length=260,
+        help_text="A description for this resource category.",
+    )
+    course = models.ForeignKey("Course", on_delete=models.CASCADE)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
+    )
+    created_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["course", "name"],
+                name="unique_resource_category_name_per_course",
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        if (
+            self.course_id
+            and Course.objects.filter(pk=self.course_id, is_restricted=True).exists()
+        ):
+            raise ValidationError(
+                {
+                    "course": (
+                        "Resources currently cannot be associated with a restricted course."
+                    )
+                }
+            )
+
+
+class LibraryResource(ValidatingModel):
+    course = models.ForeignKey("Course", on_delete=models.CASCADE)
+    uploader = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
+    )
+    category = models.ForeignKey(
+        "ResourceCategory", on_delete=models.SET_NULL, null=True, blank=True
+    )
+    published_version_ref = models.ForeignKey(
+        "ResourceVersion", on_delete=models.SET_NULL, null=True, blank=True
+    )
+    archived_status = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    tags = ArrayField(models.CharField(max_length=20), default=list, blank=True)
+
+    class Meta:
+        ordering = ["updated_at", "created_at"]
+
+    def clean(self):
+        super().clean()
+        if (
+            self.course_id
+            and Course.objects.filter(pk=self.course_id, is_restricted=True).exists()
+        ):
+            raise ValidationError(
+                {
+                    "course": (
+                        "Resources currently cannot be associated with a restricted course."
+                    )
+                }
+            )
+        if self.category_id is not None and self.course_id is not None:
+            category_course_id = (
+                ResourceCategory.objects.filter(pk=self.category_id)
+                .values_list("course_id", flat=True)
+                .first()
+            )
+            course_exists = Course.objects.filter(pk=self.course_id).exists()
+            if (
+                category_course_id is not None
+                and course_exists
+                and category_course_id != self.course_id
+            ):
+                raise ValidationError(
+                    {
+                        "category": (
+                            "The category and the resource must belong to the same course."
+                        )
+                    }
+                )
+
+
+class LibraryTag(ValidatingModel):
+    """
+    A topic tag a course's coordinators allow on its library resources (e.g. "recursion").
+    Resources store tag names in LibraryResource.tags; this table is the allowed list, so
+    mentors pick from it instead of typing free text. "week N" tags are separate and
+    always allowed.
+    """
+
+    course = models.ForeignKey("Course", on_delete=models.CASCADE)
+    # matches the max_length of LibraryResource.tags entries
+    name = models.CharField(max_length=20)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["course", "name"], name="unique_library_tag_per_course"
+            )
+        ]
+
+
+class ResourceVersion(ValidatingModel):
+    class ResourceType(models.TextChoices):
+        PDF = "pdf"
+        FILE = "file"
+
+    class Status(models.TextChoices):
+        PENDING = "pending"
+        APPROVED = "approved"
+        REJECTED = "rejected"
+
+    resource = models.ForeignKey(LibraryResource, on_delete=models.CASCADE)
+    version_number = models.PositiveSmallIntegerField(default=1)
+    title = models.CharField(blank=True, max_length=100)
+    description = models.CharField(blank=True, max_length=260)
+    file_ref = models.CharField(blank=True, max_length=300)
+    resource_type = models.CharField(max_length=20, choices=ResourceType.choices)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING
+    )
+    reviewer = models.ForeignKey(
+        "Coordinator", on_delete=models.SET_NULL, null=True, blank=True
+    )
+    feedback = models.CharField(max_length=200, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    timestamp = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["timestamp"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["resource", "version_number"],
+                name="unique_version_number_per_resource",
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        if (
+            self.resource_id
+            and LibraryResource.objects.filter(
+                pk=self.resource_id, course__is_restricted=True
+            ).exists()
+        ):
+            raise ValidationError(
+                {
+                    "resource": (
+                        "Resources currently cannot be associated with a restricted course."
+                    )
+                }
             )
 
 
