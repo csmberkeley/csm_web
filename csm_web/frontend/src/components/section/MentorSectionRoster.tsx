@@ -46,8 +46,8 @@ export default function MentorSectionRoster({ id }: MentorSectionRosterProps) {
               <th className="csm-table-item">Name</th>
               <th className="csm-table-item">Email</th>
               <th className="csm-table-item">
-                <CopyIcon id="copy-student-emails" height="1em" width="1em" onClick={handleCopyEmails} />
-                {emailsCopied && <CheckCircle id="copy-student-emails-success" height="1em" width="1em" />}
+                <CopyIcon className="copy-student-emails" height="1em" width="1em" onClick={handleCopyEmails} />
+                {emailsCopied && <CheckCircle className="copy-student-emails-success" height="1em" width="1em" />}
               </th>
             </tr>
           </thead>
@@ -67,8 +67,7 @@ export default function MentorSectionRoster({ id }: MentorSectionRosterProps) {
       )}
       {wlStudentsLoaded && wlStudents && wlStudents.length > 0 && (
         <React.Fragment>
-          <div style={{ height: "40px" }} />
-          <h3 className="section-detail-page-title">Waitlisted</h3>
+          <h3 className="section-detail-page-title waitlist-roster-title">Waitlisted</h3>
           <table className="csm-table standalone">
             <thead className="csm-table-head">
               <tr className="csm-table-head-row">
@@ -76,8 +75,8 @@ export default function MentorSectionRoster({ id }: MentorSectionRosterProps) {
                 <th className="csm-table-item">Name</th>
                 <th className="csm-table-item">Email</th>
                 <th className="csm-table-item">
-                  <CopyIcon id="copy-student-emails" height="1em" width="1em" onClick={wlHandleCopyEmails} />
-                  {wlEmailsCopied && <CheckCircle id="copy-student-emails-success" height="1em" width="1em" />}
+                  <CopyIcon className="copy-student-emails" height="1em" width="1em" onClick={wlHandleCopyEmails} />
+                  {wlEmailsCopied && <CheckCircle className="copy-student-emails-success" height="1em" width="1em" />}
                 </th>
               </tr>
             </thead>
@@ -92,7 +91,7 @@ export default function MentorSectionRoster({ id }: MentorSectionRosterProps) {
             </tbody>
           </table>
         </React.Fragment>
-      )}{" "}
+      )}
       {wlStudentsLoadError && <h3>Waitlisted students could not be loaded</h3>}
     </React.Fragment>
   );

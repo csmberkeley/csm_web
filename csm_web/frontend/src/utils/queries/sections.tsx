@@ -68,8 +68,7 @@ export const useSectionStudents = (id: number): UseQueryResult<Student[], Server
 /**
  * Hook to get the WAITLISTED students for a section.
  *
- * Tries query-param first; if that fails, falls back to /sections/:id/waitlisted.
- * Returns students sorted by name.
+ * Returns students sorted by waitlist position.
  */
 export const useSectionWaitlistedStudents = (id: number): UseQueryResult<WaitlistedStudent[], ServerError> => {
   const queryResult = useQuery<WaitlistedStudent[], Error>(
