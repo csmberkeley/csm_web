@@ -1,3 +1,4 @@
+from django.db import transaction
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
@@ -75,6 +76,10 @@ def delete_section(request, pk):
             "You do not have permission to view the coordinator view."
         )
 
-    section.active = False
-    section.save(update_fields=["active"])
+    with transaction.atomic():
+        section.active = False
+        section.save(update_fields=["active"])
+        # unenroll students so they can join other sections; history is kept
+        section.students.filter(active=True).update(active=False)
+        section.waitlist_set.filter(active=True).update(active=False)
     return Response(status=204)

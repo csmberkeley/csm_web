@@ -444,6 +444,8 @@ export const useEnrollUserMutation = (sectionId: number): UseMutationResult<void
       onSuccess: () => {
         // invalidate all queries for the section
         queryClient.invalidateQueries(["sections", sectionId]);
+        // refresh enrollment counts on the course section cards
+        queryClient.invalidateQueries(["courses"]);
         // invalidate profiles query for the user
         queryClient.invalidateQueries(["profiles"]);
       }
@@ -479,6 +481,8 @@ export const useEnrollStudentToWaitlistMutation = (
       onSuccess: () => {
         // invalidate all queries for the section
         queryClient.invalidateQueries(["sections", sectionId]);
+        // refresh enrollment counts on the course section cards
+        queryClient.invalidateQueries(["courses"]);
         // invalidate profiles query for the user
         queryClient.invalidateQueries(["profiles"]);
       }
@@ -608,6 +612,8 @@ export const useEnrollStudentMutation = (
       onSuccess: () => {
         // invalidate all queries for the section
         queryClient.invalidateQueries(["sections", sectionId]);
+        // refresh enrollment counts on the course section cards
+        queryClient.invalidateQueries(["courses"]);
       }
     }
   );
@@ -648,6 +654,8 @@ export const useCoordEnrollStudentToWaitlistMutation = (
       onSuccess: () => {
         // invalidate all queries for the section
         queryClient.invalidateQueries(["sections", sectionId]);
+        // refresh enrollment counts on the course section cards
+        queryClient.invalidateQueries(["courses"]);
       }
     }
   );
