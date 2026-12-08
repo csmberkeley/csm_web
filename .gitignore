@@ -228,3 +228,9 @@ main.css
 
 # Mac OS X dir files
 .DS_Store
+
+# local file uploads
+csm_web/media/
+
+# local telemetry logs
+.server_logs/

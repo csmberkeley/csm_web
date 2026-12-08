@@ -2,12 +2,13 @@ import React, { Component, useEffect, useState } from "react";
 import { Link, NavLink, NavLinkProps, Outlet, Route, Routes, useLocation } from "react-router-dom";
 
 import { logout } from "../utils/api";
-import { useProfiles } from "../utils/queries/base";
+import { useProfiles, useUserInfo } from "../utils/queries/base";
 import { useMatcherActiveCourses } from "../utils/queries/matcher";
 import { Role } from "../utils/types";
 import { emptyRoles, Roles } from "../utils/user";
 import CourseMenu from "./CourseMenu";
 import Home from "./Home";
+import MyProfile from "./MyProfile";
 import Policies from "./Policies";
 import CoordTable from "./coord_interface/CoordTable";
 import { DataExport } from "./data_export/DataExport";
@@ -44,6 +45,7 @@ const App = () => {
           <Route path="resources/*" element={<Resources />} />
           <Route path="matcher/*" element={<EnrollmentMatcher />} />
           <Route path="policies/*" element={<Policies />} />
+          <Route path="myprofile/*" element={<MyProfile />} />
           <Route path="export/*" element={<DataExport />} />
           <Route path="*" element={<NotFound />} />
         </Route>
@@ -69,6 +71,9 @@ const AppLayout = () => {
 
 function Header(): React.ReactElement {
   const location = useLocation();
+  const { data: userInfo } = useUserInfo();
+  // a photo that fails to load (e.g. its file is gone) is hidden rather than shown broken
+  const [brokenPhotoUrl, setBrokenPhotoUrl] = useState<string | null>(null);
 
   /**
    * Helper function to determine class name for a NavLink component
@@ -91,7 +96,8 @@ function Header(): React.ReactElement {
     if (
       location.pathname.startsWith("/resources") ||
       location.pathname.startsWith("/matcher") ||
-      location.pathname.startsWith("/policies")
+      location.pathname.startsWith("/policies") ||
+      location.pathname.startsWith("/myprofile")
     ) {
       isActive = false;
     }
@@ -141,6 +147,19 @@ function Header(): React.ReactElement {
         ) : null}
       </div>
       <div className="site-title-group">
+        <NavLink to="/myprofile" className={navlinkClassSubtitle}>
+          <div className="site-profile-link">
+            {userInfo?.profilePhoto && userInfo.profilePhoto !== brokenPhotoUrl && (
+              <img
+                className="site-profile-photo"
+                src={userInfo.profilePhoto}
+                alt=""
+                onError={() => setBrokenPhotoUrl(userInfo.profilePhoto)}
+              />
+            )}
+            <h3 className="site-subtitle">My Profile</h3>
+          </div>
+        </NavLink>
         <NavLink to="/policies" className={navlinkClassSubtitle}>
           <h3 className="site-subtitle">Policies</h3>
         </NavLink>
