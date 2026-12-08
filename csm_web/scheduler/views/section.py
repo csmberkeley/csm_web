@@ -205,6 +205,9 @@ def add_from_waitlist(pk):
     response = None
     with transaction.atomic():
         section = Section.objects.select_for_update().get(pk=pk)
+        if section.is_section_full:
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
         waitlisted_students = list(
             WaitlistedStudent.objects.select_for_update()
             .filter(active=True, section=section)
@@ -392,7 +395,6 @@ class SectionViewSet(*viewset_with("retrieve", "partial_update", "create")):
         ).count():
             raise PermissionDenied("Only coordinators can change section metadata")
         old_capacity = section.capacity
-        new_capacity = request.data.get("capacity")
         serializer = self.serializer_class(
             section,
             data={
@@ -405,8 +407,11 @@ class SectionViewSet(*viewset_with("retrieve", "partial_update", "create")):
         if serializer.is_valid():
             section = serializer.save()
 
-            if new_capacity > old_capacity:
-                add_from_waitlist(pk=section.pk)
+            if section.capacity > old_capacity:
+                while not section.is_section_full:
+                    response = add_from_waitlist(pk=section.pk)
+                    if response.status_code != status.HTTP_201_CREATED:
+                        break
 
             logger.info(
                 "<Section:Meta:Success> Updated metadata on section %s",
