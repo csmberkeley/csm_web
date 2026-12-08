@@ -1,5 +1,4 @@
 import pytest
-
 from scheduler.factories import (
     CoordinatorFactory,
     CourseFactory,
@@ -49,10 +48,12 @@ def patch_section(client, section, **overrides):
 
 
 def is_enrolled(user, section):
+    """Return whether the user has an active enrollment in the section."""
     return Student.objects.filter(user=user, section=section, active=True).exists()
 
 
 def is_waitlisted(user, section):
+    """Return whether the user has an active waitlist entry for the section."""
     return WaitlistedStudent.objects.filter(
         user=user, section=section, active=True
     ).exists()
