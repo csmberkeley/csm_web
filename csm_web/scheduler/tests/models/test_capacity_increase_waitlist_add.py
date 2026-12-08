@@ -91,7 +91,9 @@ def test_add_on_capacity_increase(setup_waitlist, coord_client):
     The waitlisted student is enrolled and removed from the waitlist.
     """
     _, waitlisted_user, enrolled_user, course, section = setup_waitlist
-    WaitlistedStudent.objects.create(user=waitlisted_user, course=course, section=section)
+    WaitlistedStudent.objects.create(
+        user=waitlisted_user, course=course, section=section
+    )
     Student.objects.create(user=enrolled_user, course=course, section=section)
 
     assert section.current_student_count == 1
@@ -140,7 +142,9 @@ def test_capacity_increase_larger_than_waitlist(setup_waitlist, coord_client):
     """
     _, waitlisted_user, enrolled_user, course, section = setup_waitlist
     Student.objects.create(user=enrolled_user, course=course, section=section)
-    WaitlistedStudent.objects.create(user=waitlisted_user, course=course, section=section)
+    WaitlistedStudent.objects.create(
+        user=waitlisted_user, course=course, section=section
+    )
 
     response = patch_section(coord_client, section, capacity=4)
     assert response.status_code in (200, 202, 204)
@@ -175,7 +179,9 @@ def test_capacity_decrease_does_not_drop_or_add(setup_waitlist, coord_client):
     other_user = UserFactory.create()
     Student.objects.create(user=enrolled_user, course=course, section=section)
     Student.objects.create(user=other_user, course=course, section=section)
-    WaitlistedStudent.objects.create(user=waitlisted_user, course=course, section=section)
+    WaitlistedStudent.objects.create(
+        user=waitlisted_user, course=course, section=section
+    )
 
     patch_section(coord_client, section, capacity=1)
 
@@ -190,7 +196,9 @@ def test_non_coordinator_cannot_change_capacity(setup_waitlist, client):
     """A student can't bump capacity to pull people off the waitlist."""
     _, waitlisted_user, enrolled_user, course, section = setup_waitlist
     Student.objects.create(user=enrolled_user, course=course, section=section)
-    WaitlistedStudent.objects.create(user=waitlisted_user, course=course, section=section)
+    WaitlistedStudent.objects.create(
+        user=waitlisted_user, course=course, section=section
+    )
 
     client.force_login(enrolled_user)
     response = patch_section(client, section, capacity=2)
