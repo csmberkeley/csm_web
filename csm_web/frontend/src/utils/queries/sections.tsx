@@ -82,7 +82,7 @@ export const useSectionWaitlistedStudents = (id: number): UseQueryResult<Waitlis
       const resp1 = await fetchNormalized(`/waitlist/${id}/`);
       if (resp1.ok) {
         const students = await resp1.json();
-        return students.sort((a: WaitlistedStudent, b: WaitlistedStudent) => a.position > b.position);
+        return students.sort((a: WaitlistedStudent, b: WaitlistedStudent) => a.position - b.position);
       }
 
       // if (resp1.status === 404) {
