@@ -212,16 +212,16 @@ $attendance-tab-radius: 10px;
   color: $csm-danger-darkened;
 }
 
-#copy-student-emails {
+.copy-student-emails {
   margin-right: 8px;
   cursor: pointer;
 }
 
-#copy-student-emails:hover {
+.copy-student-emails:hover {
   color: #9c9c9c;
 }
 
-#copy-student-emails-success {
+.copy-student-emails-success {
   position: absolute;
 }
 
@@ -259,6 +259,10 @@ $attendance-tab-radius: 10px;
   // color: #646464;
   font-size: 30px;
   font-weight: bold;
+}
+
+.waitlist-roster-title {
+  margin-top: 40px;
 }
 
 .section-info-cards-container {

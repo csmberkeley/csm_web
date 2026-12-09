@@ -221,6 +221,9 @@ typings/
 .vscode
 .code-workspace
 
+# IntelliJ / PyCharm settings
+/.idea/
+
 # NPM Built
 main.js
 main.js.LICENSE.txt
