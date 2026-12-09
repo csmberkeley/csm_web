@@ -207,7 +207,7 @@ def add_from_waitlist(pk):
         section = Section.objects.select_for_update().get(pk=pk, active=True)
         if section.is_section_full:
             return Response(status=status.HTTP_204_NO_CONTENT)
-         
+
         waitlisted_students = list(
             WaitlistedStudent.objects.select_for_update()
             .filter(active=True, section=section)
