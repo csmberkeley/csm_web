@@ -214,6 +214,9 @@ typings/
 .fusebox/
 
 ### Misc ###
+# IntelliJ settings
+.idea/
+
 # Vim swp files
 .*.sw?
 
