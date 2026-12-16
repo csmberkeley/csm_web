@@ -4,6 +4,7 @@ import { useProfiles } from "../../utils/queries/base";
 import { useCourses } from "../../utils/queries/courses";
 import { getRoles, Roles } from "../../utils/user";
 import LoadingSpinner from "../LoadingSpinner";
+import { ResourceSectionTabs } from "../resource_library/ResourceSectionTabs";
 import { ResourceTable } from "./ResourceTable";
 
 export const Resources = (): React.ReactElement => {
@@ -38,6 +39,7 @@ export const Resources = (): React.ReactElement => {
 
   return (
     <>
+      <ResourceSectionTabs />
       <div className="tab-list">
         {courses
           .filter(course => !course.isRestricted)

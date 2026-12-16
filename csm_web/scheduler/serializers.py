@@ -1,3 +1,4 @@
+import re
 from enum import Enum
 
 from django.utils import timezone
@@ -8,6 +9,7 @@ from .models import (
     Coordinator,
     Course,
     DayOfWeekField,
+    LibraryResource,
     Link,
     Matcher,
     MatcherPreference,
@@ -15,6 +17,8 @@ from .models import (
     Mentor,
     Override,
     Resource,
+    ResourceCategory,
+    ResourceVersion,
     Section,
     SectionOccurrence,
     Spacetime,
@@ -458,6 +462,133 @@ class SectionOccurrenceSerializer(serializers.ModelSerializer):
     class Meta:
         model = SectionOccurrence
         fields = ("id", "date", "section", "attendances")
+
+
+MAX_TAGS = 50
+
+
+class ResourceCategorySerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = ResourceCategory
+        fields = ["id", "name", "description", "course", "created_by", "created_at"]
+        read_only_fields = ["created_by", "created_at"]
+
+    def validate_name(self, name):
+        """Strip whitespace and reject blank names."""
+        name = name.strip()
+        if not name:
+            raise serializers.ValidationError("Category name cannot be blank.")
+        return name
+
+    def validate_course(self, course):
+        """A category stays in the course it was made for."""
+        if self.instance is not None and course != self.instance.course:
+            raise serializers.ValidationError(
+                "A category cannot be moved to a different course."
+            )
+        return course
+
+    def validate(self, attrs):
+        course = attrs.get("course", getattr(self.instance, "course", None))
+        name = attrs.get("name", getattr(self.instance, "name", None))
+        if course is not None and name is not None:
+            duplicates = ResourceCategory.objects.filter(
+                course=course, name__iexact=name
+            )
+            if self.instance is not None:
+                duplicates = duplicates.exclude(pk=self.instance.pk)
+            if duplicates.exists():
+                raise serializers.ValidationError(
+                    {"name": "A category with this name already exists in the course."}
+                )
+        return attrs
+
+
+# the file_ref /library/uploads/ returns: s3:library/<course id>/<32 hex chars>.<ext>
+UPLOADED_FILE_REF = re.compile(r"s3:library/\d+/[0-9a-f]{32}\.[a-z0-9]+")
+
+
+class ResourceVersionSerializer(serializers.ModelSerializer):
+
+    def validate_file_ref(self, file_ref):
+        """
+        Allow http(s) links (file_ref is rendered as a link, so this blocks javascript: urls)
+        or a file from /library/uploads/, whose exact name format is checked so a ref can't
+        point anywhere else in the bucket.
+        """
+        if UPLOADED_FILE_REF.fullmatch(file_ref):
+            return file_ref
+        if not file_ref.startswith(("http://", "https://")):
+            raise serializers.ValidationError(
+                "Must be a link starting with http:// or https://."
+            )
+        return file_ref
+
+    class Meta:
+        model = ResourceVersion
+        fields = [
+            "id",
+            "resource",
+            "version_number",
+            "title",
+            "description",
+            "file_ref",
+            "resource_type",
+            "status",
+            "reviewer",
+            "feedback",
+            "reviewed_at",
+            "timestamp",
+        ]
+        read_only_fields = [
+            "version_number",
+            "status",
+            "reviewer",
+            "feedback",
+            "reviewed_at",
+            "timestamp",
+        ]
+
+
+class LibraryResourceSerializer(serializers.ModelSerializer):
+    published_version = ResourceVersionSerializer(
+        source="published_version_ref", read_only=True
+    )
+
+    def validate_tags(self, tags):
+        """Lowercase, strip and de-duplicate tags, up to MAX_TAGS."""
+        cleaned = []
+        for tag in tags:
+            tag = tag.strip().lower()
+            if tag and tag not in cleaned:
+                cleaned.append(tag)
+        if len(cleaned) > MAX_TAGS:
+            raise serializers.ValidationError(f"At most {MAX_TAGS} tags are allowed.")
+        return cleaned
+
+    class Meta:
+        model = LibraryResource
+        # published_version must be listed: DRF rejects declared fields missing from here,
+        # which made every use of this serializer (e.g. POST /library/resources/) a 500
+        fields = [
+            "id",
+            "course",
+            "uploader",
+            "category",
+            "published_version_ref",
+            "published_version",
+            "archived_status",
+            "created_at",
+            "updated_at",
+            "tags",
+        ]
+        read_only_fields = [
+            "uploader",
+            "created_at",
+            "updated_at",
+            "published_version_ref",
+        ]
 
 
 class OverrideSerializer(serializers.ModelSerializer):

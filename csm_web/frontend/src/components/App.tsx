@@ -13,6 +13,7 @@ import CoordTable from "./coord_interface/CoordTable";
 import { DataExport } from "./data_export/DataExport";
 import { EnrollmentMatcher } from "./enrollment_automation/EnrollmentMatcher";
 import { Resources } from "./resource_aggregation/Resources";
+import { ResourceLibrary } from "./resource_library/ResourceLibrary";
 import Section from "./section/Section";
 
 import LogOutIcon from "../../static/frontend/img/log_out.svg";
@@ -41,6 +42,8 @@ const App = () => {
           <Route path="courses/*" element={<CourseMenu />} />
           <Route path="coord/:id/students" element={<CoordTable />} />
           <Route path="coord/:id/mentors" element={<CoordTable />} />
+          {/* more specific than resources/*, so react-router matches it first */}
+          <Route path="resources/library" element={<ResourceLibrary />} />
           <Route path="resources/*" element={<Resources />} />
           <Route path="matcher/*" element={<EnrollmentMatcher />} />
           <Route path="policies/*" element={<Policies />} />
