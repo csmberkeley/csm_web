@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="ALL" />
+  </component>
+  <component name="ChangeListManager">
+    <list default="true" id="3dbcc578-7acb-4a80-8a4d-35f4d46a9dc4" name="Changes" comment="" />
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="DjangoConsoleOptions" custom-start-script="import sys; print('Python %s on %s' % (sys.version, sys.platform))&#10;import django; print('Django %s' % django.get_version())&#10;sys.path.extend([WORKING_DIR_AND_PYTHON_PATHS])&#10;if 'setup' in dir(django): django.setup()&#10;import django_manage_shell; django_manage_shell.run(PROJECT_ROOT)">
+    <option name="myCustomStartScript" value="import sys; print('Python %s on %s' % (sys.version, sys.platform))&#10;import django; print('Django %s' % django.get_version())&#10;sys.path.extend([WORKING_DIR_AND_PYTHON_PATHS])&#10;if 'setup' in dir(django): django.setup()&#10;import django_manage_shell; django_manage_shell.run(PROJECT_ROOT)" />
+  </component>
+  <component name="FileTemplateManagerImpl">
+    <option name="RECENT_TEMPLATES">
+      <list>
+        <option value="Python Script" />
+      </list>
+    </option>
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="GitHubPullRequestSearchHistory">{
+  &quot;lastFilter&quot;: {
+    &quot;state&quot;: &quot;OPEN&quot;,
+    &quot;assignee&quot;: &quot;kentygao&quot;
+  }
+}</component>
+  <component name="GithubPullRequestsUISettings">{
+  &quot;selectedUrlAndAccountId&quot;: {
+    &quot;url&quot;: &quot;git@github.com:csmberkeley/csm_web.git&quot;,
+    &quot;accountId&quot;: &quot;6600cd55-4a43-4095-8e24-31711f36f49a&quot;
+  }
+}</component>
+  <component name="NextEditCompletionFeaturesState">
+    <decayedCancelled>
+      <entry key="MS100" value="2.578958499036797" />
+      <entry key="MS500" value="6.074711875101629" />
+      <entry key="S2" value="8.082163266956481" />
+      <entry key="S5" value="8.614332721753497" />
+      <entry key="S10" value="8.80391649554959" />
+      <entry key="S30" value="8.973353591210703" />
+      <entry key="S60" value="9.973284047651335" />
+      <entry key="M2" value="14.113717048736406" />
+      <entry key="M5" value="24.093953939578633" />
+      <entry key="M10" value="41.77123461484442" />
+      <entry key="M15" value="71.76007222280667" />
+      <entry key="M30" value="190.53104147928167" />
+      <entry key="H1" value="384.9918237192335" />
+      <entry key="H2" value="591.8892858317008" />
+      <entry key="H4" value="760.8740963361602" />
+      <entry key="D1" value="1064.844083714461" />
+      <entry key="W1" value="1183.6328405610109" />
+    </decayedCancelled>
+    <decayedSelected>
+      <entry key="MS100" value="0.0" />
+      <entry key="MS500" value="0.0" />
+      <entry key="S2" value="0.0" />
+      <entry key="S5" value="3.146915572457541E-279" />
+      <entry key="S10" value="5.60973758072292E-140" />
+      <entry key="S30" value="3.8280786197707764E-47" />
+      <entry key="S60" value="6.1871468543834974E-24" />
+      <entry key="M2" value="2.4873976071536146E-12" />
+      <entry key="M5" value="2.282288407233689E-5" />
+      <entry key="M10" value="0.004882873749790703" />
+      <entry key="M15" value="0.031770509205577224" />
+      <entry key="M30" value="0.2824922705731584" />
+      <entry key="H1" value="1.0818410484580074" />
+      <entry key="H2" value="2.276964165775782" />
+      <entry key="H4" value="3.3578013590422033" />
+      <entry key="D1" value="4.676017849694896" />
+      <entry key="W1" value="4.952303532795901" />
+    </decayedSelected>
+    <decayedShown>
+      <entry key="MS100" value="2.515645466800644" />
+      <entry key="MS500" value="6.011538597028919" />
+      <entry key="S2" value="8.058865500705304" />
+      <entry key="S5" value="8.604226369744984" />
+      <entry key="S10" value="8.798723558213764" />
+      <entry key="S30" value="8.971585459369265" />
+      <entry key="S60" value="9.972331462931495" />
+      <entry key="M2" value="14.113089708192016" />
+      <entry key="M5" value="24.093308288779316" />
+      <entry key="M10" value="41.77497263310942" />
+      <entry key="M15" value="71.78995739712653" />
+      <entry key="M30" value="190.80956008188147" />
+      <entry key="H1" value="386.06813973736496" />
+      <entry key="H2" value="594.1611462704757" />
+      <entry key="H4" value="764.2283217020619" />
+      <entry key="D1" value="1069.5192761482797" />
+      <entry key="W1" value="1188.5850175385326" />
+    </decayedShown>
+  </component>
+  <component name="PackageJsonUpdateNotifier">
+    <dismissed value="$PROJECT_DIR$/package.json" />
+  </component>
+  <component name="ProblemsViewState">
+    <option name="selectedTabId" value="CurrentFile" />
+  </component>
+  <component name="ProjectColorInfo">{
+  &quot;associatedIndex&quot;: 5,
+  &quot;fromUser&quot;: false
+}</component>
+  <component name="ProjectId" id="3Jf3Txr33EiLsSVv6rWSC3EiXK2" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "Jest.StudentDropper.executor": "Run",
+    "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "RunOnceActivity.OpenDjangoStructureViewOnStart": "true",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
+    "codeWithMe.voiceChat.enabledByDefault": "false",
+    "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
+    "git-widget-placeholder": "feat/resource-scheduling",
+    "junie.onboarding.icon.badge.shown": "true",
+    "last_opened_file_path": "/Users/kentgao/Desktop/csm_web",
+    "node.js.detected.package.eslint": "true",
+    "node.js.detected.package.stylelint": "true",
+    "node.js.detected.package.tslint": "true",
+    "node.js.selected.package.eslint": "(autodetect)",
+    "node.js.selected.package.stylelint": "/Users/kentgao/Desktop/csm_web/node_modules/stylelint",
+    "node.js.selected.package.tslint": "(autodetect)",
+    "nodejs.jest.jest_package": "/Users/kentgao/Desktop/csm_web/node_modules/jest",
+    "nodejs_package_manager_path": "npm",
+    "prettierjs.PrettierConfiguration.Package": "/Users/kentgao/Desktop/csm_web/node_modules/prettier",
+    "python.packages.toolwindow.project.migrated.to.right.top.v2": "true",
+    "run.code.analysis.last.selected.profile": "aDefault",
+    "to.speed.mode.migration.done": "true",
+    "ts.external.directory.path": "/Applications/PyCharm.app/Contents/plugins/javascript-plugin/jsLanguageServicesImpl/external"
+  }
+}]]></component>
+  <component name="RunManager">
+    <configuration name="StudentDropper" type="JavaScriptTestRunnerJest" temporary="true" nameIsGenerated="true">
+      <node-interpreter value="project" />
+      <jest-package value="$PROJECT_DIR$/node_modules/jest" />
+      <working-dir value="$PROJECT_DIR$" />
+      <envs />
+      <scope-kind value="SUITE" />
+      <test-file value="$PROJECT_DIR$/csm_web/frontend/src/tests/section/StudentDropper.test.tsx" />
+      <test-names>
+        <test-name value="StudentDropper" />
+      </test-names>
+      <method v="2" />
+    </configuration>
+    <configuration default="true" type="PythonConfigurationType" factoryName="Python">
+      <module name="csm_web" />
+      <option name="ENV_FILES" value="" />
+      <option name="INTERPRETER_OPTIONS" value="" />
+      <option name="PARENT_ENVS" value="true" />
+      <envs>
+        <env name="PYTHONUNBUFFERED" value="1" />
+      </envs>
+      <option name="SDK_HOME" value="" />
+      <option name="WORKING_DIRECTORY" value="" />
+      <option name="IS_MODULE_SDK" value="false" />
+      <option name="ADD_CONTENT_ROOTS" value="true" />
+      <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="false" />
+      <option name="RUN_TOOL" value="" />
+      <option name="SCRIPT_NAME" value="" />
+      <option name="PARAMETERS" value="" />
+      <option name="SHOW_COMMAND_LINE" value="false" />
+      <option name="EMULATE_TERMINAL" value="false" />
+      <option name="MODULE_MODE" value="false" />
+      <option name="REDIRECT_INPUT" value="false" />
+      <option name="INPUT_FILE" value="" />
+      <method v="2" />
+    </configuration>
+    <configuration name="csm_web" type="Python.DjangoServer" factoryName="Django server">
+      <module name="csm_web" />
+      <option name="ENV_FILES" value="" />
+      <option name="INTERPRETER_OPTIONS" value="" />
+      <option name="PARENT_ENVS" value="true" />
+      <envs>
+        <env name="PYTHONUNBUFFERED" value="1" />
+      </envs>
+      <option name="SDK_HOME" value="" />
+      <option name="WORKING_DIRECTORY" value="" />
+      <option name="IS_MODULE_SDK" value="false" />
+      <option name="ADD_CONTENT_ROOTS" value="true" />
+      <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="false" />
+      <option name="RUN_TOOL" value="" />
+      <option name="launchJavascriptDebuger" value="false" />
+      <option name="port" value="8000" />
+      <option name="host" value="" />
+      <option name="additionalOptions" value="" />
+      <option name="browserUrl" value="" />
+      <option name="runTestServer" value="false" />
+      <option name="runNoReload" value="false" />
+      <option name="useCustomRunCommand" value="false" />
+      <option name="customRunCommand" value="" />
+      <method v="2" />
+    </configuration>
+  </component>
+  <component name="SharedIndexes">
+    <attachedChunks>
+      <set>
+        <option value="bundled-python-sdk-73a66231627c-5bd6d13a2a75-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-262.10968.92" />
+      </set>
+    </attachedChunks>
+  </component>
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="Default task">
+      <changelist id="3dbcc578-7acb-4a80-8a4d-35f4d46a9dc4" name="Changes" comment="" />
+      <created>1790038307094</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1790038307094</updated>
+      <workItem from="1790038308121" duration="10282000" />
+      <workItem from="1790199432679" duration="19570000" />
+      <workItem from="1791244190723" duration="6460000" />
+    </task>
+    <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
+  </component>
+  <component name="Vcs.Log.Tabs.Properties">
+    <option name="TAB_STATES">
+      <map>
+        <entry key="MAIN">
+          <value>
+            <State />
+          </value>
+        </entry>
+      </map>
+    </option>
+  </component>
+</project>
