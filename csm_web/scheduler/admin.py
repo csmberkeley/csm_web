@@ -431,6 +431,7 @@ class MentorAdmin(BasePermissionModelAdmin):
         "name",
         "get_email",
         "course",
+        "title",
         "user",
         "get_section",
         "get_students",
@@ -446,12 +447,13 @@ class MentorAdmin(BasePermissionModelAdmin):
         "course",
     )
 
-    list_filter = (("course", admin.RelatedOnlyFieldListFilter),)
+    list_filter = (("course", admin.RelatedOnlyFieldListFilter), "title")
     list_display = (
         "id",
         "get_user",
         "get_email",
         "get_course",
+        "title",
         "get_section",
         "get_spacetimes",
     )
@@ -465,7 +467,39 @@ class MentorAdmin(BasePermissionModelAdmin):
     actions = (
         "deactivate_profiles",
         "activate_profiles",
+        "set_title_junior",
+        "set_title_associate",
+        "set_title_senior",
+        "clear_title",
     )
+
+    def _set_title(self, request, queryset, title):
+        """Give the selected mentors a title, shown on the CSM website's bios pages."""
+        count = queryset.update(title=title)
+        label = Mentor.Title(title).label if title else "no title"
+        self.message_user(
+            request, f"Set {count} mentor(s) to {label}.", messages.SUCCESS
+        )
+
+    @admin.action(description="Set title: Junior Mentor")
+    def set_title_junior(self, request, queryset):
+        """Set the selected mentors' title to Junior Mentor."""
+        self._set_title(request, queryset, Mentor.Title.JUNIOR)
+
+    @admin.action(description="Set title: Associate Mentor")
+    def set_title_associate(self, request, queryset):
+        """Set the selected mentors' title to Associate Mentor."""
+        self._set_title(request, queryset, Mentor.Title.ASSOCIATE)
+
+    @admin.action(description="Set title: Senior Mentor")
+    def set_title_senior(self, request, queryset):
+        """Set the selected mentors' title to Senior Mentor."""
+        self._set_title(request, queryset, Mentor.Title.SENIOR)
+
+    @admin.action(description="Clear title")
+    def clear_title(self, request, queryset):
+        """Remove the selected mentors' title, so they show as just Mentor."""
+        self._set_title(request, queryset, "")
 
     def get_queryset(self, request):
         queryset = (
