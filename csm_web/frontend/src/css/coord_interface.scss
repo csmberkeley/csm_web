@@ -24,6 +24,25 @@
   background-color: #f5f5f5;
 }
 
+.coord-back-link {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: rgb(68 68 68);
+  text-decoration: none;
+}
+
+.coord-back-link:hover {
+  text-decoration: underline;
+}
+
+.coord-back-link .icon {
+  width: 10px;
+  height: 14px;
+}
+
 .coord-table .search-filter input {
   width: 100%;
   padding: 20px 45px;
@@ -80,35 +99,128 @@
   padding: 20px 15%;
 }
 
-.coord-table #table-header div {
+.coord-table #table-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+}
+
+.coord-table #table-header .title {
   font-size: 18px;
   font-weight: 600;
   color: rgb(68 68 68);
 }
 
-.coord-table #table-header button div {
+.coord-table .selection-info {
+  margin-left: 12px;
+  font-size: 14px;
+  color: rgb(68 68 68);
+}
+
+.coord-table .clear-selection {
+  padding: 0;
+  margin-left: 8px;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.coord-table .action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.coord-action-btn {
+  display: flex;
+  align-items: center;
+  padding: 10px 25px;
   font:
     14px Garamond,
     sans-serif;
   font-weight: 500;
   color: rgb(5 5 5);
-}
-
-.coord-table #table-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.coord-table #table-header button {
-  padding: 10px 25px;
-  margin-left: 10px;
   cursor: pointer;
   background-color: rgb(255 255 255);
-  border-color: rgb(191 193 197);
-  border-style: solid;
-  border-width: 1px;
+  border: 1px solid rgb(191 193 197);
   border-radius: 10px;
+}
+
+.coord-action-btn:disabled {
+  color: rgb(140 140 140);
+  cursor: not-allowed;
+}
+
+/* Confirmation modal for dropping students */
+
+.coord-table .stale-data {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+}
+
+/* the shared modal is limited to 90vh, but does not scroll; leave space for its close button */
+.coord-drop-modal {
+  box-sizing: border-box;
+  max-height: calc(90vh - 2em);
+}
+
+.coord-drop-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: 480px;
+  max-width: 100%;
+  outline: none;
+}
+
+.coord-drop-dialog h2,
+.coord-drop-dialog p {
+  margin: 0;
+}
+
+.coord-drop-list {
+  max-height: 40vh;
+  padding: 0;
+  margin: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid #ccc;
+  border-radius: 10px;
+}
+
+.coord-drop-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+
+.coord-drop-list li strong {
+  width: 100%;
+}
+
+.coord-drop-list li:not(:last-child) {
+  border-bottom: 1px solid #ccc;
+}
+
+.coord-drop-confirmation {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.coord-drop-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
 }
 
 .coord-table #table-buttons .dropbtn div {
@@ -183,7 +295,8 @@
 }
 
 /* Show the dropdown menu on hover */
-.coord-table .dropdown:hover .dropdown-content {
+.coord-table .dropdown:hover .dropdown-content,
+.coord-table .dropdown:focus-within .dropdown-content {
   display: block;
 }
 
@@ -223,10 +336,6 @@
   transform: rotate(-45deg);
 }
 
-.coord-table .hidden {
-  display: none !important;
-}
-
 .coord-table .checkmark {
   display: inline-block;
   width: 3px;
@@ -235,12 +344,6 @@
   border-right: 2px solid #000;
   border-bottom: 2px solid #000;
   transform: rotate(45deg);
-}
-
-.coord-table #success-copy {
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 /* Checkbox */
@@ -312,7 +415,17 @@
 
 .coord-table .checkbox-wrapper .inp-cbx {
   position: absolute;
-  visibility: hidden;
+  opacity: 0;
+}
+
+.coord-table .checkbox-wrapper .inp-cbx:focus-visible + .cbx span:first-child {
+  outline: 2px solid #07f;
+  outline-offset: 2px;
+}
+
+.coord-table .checkbox-wrapper .inp-cbx:indeterminate + .cbx span:first-child {
+  background: rgb(0 119 255 / 40%);
+  border-color: #07f;
 }
 
 .coord-table .checkbox-wrapper .inp-cbx:checked + .cbx span:first-child {
@@ -323,14 +436,6 @@
 
 .coord-table .checkbox-wrapper .inp-cbx:checked + .cbx span:first-child svg {
   stroke-dashoffset: 0;
-}
-
-.coord-table .checkbox-wrapper .inline-svg {
-  position: absolute;
-  width: 0;
-  height: 0;
-  pointer-events: none;
-  user-select: none;
 }
 
 @media screen and (width <= 640px) {

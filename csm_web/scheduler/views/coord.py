@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Count, Q
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
@@ -27,9 +28,17 @@ def view_students(request, pk=None):
             "You do not have permission to view the coordinator view."
         )
 
-    students = Student.objects.filter(
-        active=True, section__active=True, course=pk
-    ).order_by("user__first_name")
+    students = (
+        Student.objects.filter(active=True, section__active=True, course=pk)
+        .select_related("user", "section__mentor__user")
+        .prefetch_related("section__spacetimes")
+        .annotate(
+            num_unexcused_annotation=Count(
+                "attendance", filter=Q(attendance__presence="UN")
+            )
+        )
+        .order_by("user__first_name")
+    )
 
     return Response(CoordStudentSerializer(students, many=True).data)
 
@@ -53,8 +62,16 @@ def view_mentors(request, pk=None):
             "You do not have permission to view the coordinator view."
         )
 
-    mentors = Mentor.objects.filter(course=pk, section__active=True).order_by(
-        "user__first_name"
+    mentors = (
+        Mentor.objects.filter(course=pk, section__active=True)
+        .select_related("user", "section")
+        .prefetch_related("section__spacetimes")
+        .annotate(
+            num_students_annotation=Count(
+                "section__students", filter=Q(section__students__active=True)
+            )
+        )
+        .order_by("user__first_name")
     )
     return Response(CoordMentorSerializer(mentors, many=True).data)
 

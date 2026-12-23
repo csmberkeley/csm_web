@@ -298,7 +298,11 @@ class CoordStudentSerializer(serializers.ModelSerializer):
         """
         Count the number of unexcused absences for the student
         """
-        return obj.attendance_set.filter(presence="UN").count()
+        return (
+            obj.num_unexcused_annotation
+            if hasattr(obj, "num_unexcused_annotation")
+            else obj.attendance_set.filter(presence="UN").count()
+        )
 
     class Meta:
         model = Student
@@ -326,8 +330,11 @@ class CoordMentorSerializer(serializers.ModelSerializer):
         """
         Get the number of students in the section
         """
-        students = obj.section.students.filter(active=True)
-        return students.count()
+        return (
+            obj.num_students_annotation
+            if hasattr(obj, "num_students_annotation")
+            else obj.section.current_student_count
+        )
 
     class Meta:
         model = Mentor

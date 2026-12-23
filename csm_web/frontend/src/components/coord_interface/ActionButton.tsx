@@ -1,39 +1,48 @@
-import React from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 interface ActionButtonProps {
-  copyEmail: () => void;
-  reset: () => void;
+  courseId: number;
+  isStudents: boolean;
+  selectedEmails: string[];
 }
 
-export default function ActionButton({ copyEmail, reset }: ActionButtonProps) {
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const isStudents = pathname.includes("students");
-  function changeURL() {
-    const newPath = isStudents ? pathname.replace("students", "mentors") : pathname.replace("mentors", "students");
-    reset();
-    navigate(newPath);
-  }
-  return (
-    <div className="actionButtons">
-      <button onClick={copyEmail}>
-        <div id="default-copy">Copy Selected Emails</div>
-        <div id="success-copy" className="hidden">
-          <div className="checkmark"></div>
+type CopyStatus = "idle" | "copied" | "failed";
 
-          <div>Copied!</div>
-        </div>
+export default function ActionButton({ courseId, isStudents, selectedEmails }: ActionButtonProps) {
+  const navigate = useNavigate();
+  const [copyStatus, setCopyStatus] = useState<CopyStatus>("idle");
+
+  // return to the default label after a short delay
+  useEffect(() => {
+    if (copyStatus === "idle") {
+      return;
+    }
+    const timeout = setTimeout(() => setCopyStatus("idle"), 2000);
+    return () => clearTimeout(timeout);
+  }, [copyStatus]);
+
+  async function copyEmails() {
+    try {
+      await navigator.clipboard.writeText(selectedEmails.join(", "));
+      setCopyStatus("copied");
+    } catch {
+      setCopyStatus("failed");
+    }
+  }
+
+  return (
+    <>
+      <button className="coord-action-btn" onClick={copyEmails} disabled={selectedEmails.length === 0}>
+        {copyStatus === "copied" && <div className="checkmark"></div>}
+        {copyStatus === "idle" ? "Copy Selected Emails" : copyStatus === "copied" ? "Copied!" : "Copy failed"}
       </button>
-      {isStudents ? (
-        <button onClick={changeURL}>
-          <div>See Mentors</div>
-        </button>
-      ) : (
-        <button onClick={changeURL}>
-          <div>Students</div>
-        </button>
-      )}
-    </div>
+      <button
+        className="coord-action-btn"
+        onClick={() => navigate(`/coord/${courseId}/${isStudents ? "mentors" : "students"}`)}
+      >
+        {isStudents ? "See Mentors" : "See Students"}
+      </button>
+    </>
   );
 }
