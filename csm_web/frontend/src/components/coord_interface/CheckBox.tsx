@@ -1,29 +1,42 @@
-import React from "react";
-import styles from "../../css/coord_interface.scss";
+import React, { useEffect, useRef } from "react";
 
 interface CheckBoxProps {
   id: string;
-  onClick?: (e: React.MouseEvent<HTMLInputElement>) => void;
+  label: string;
+  checked: boolean;
+  indeterminate?: boolean;
+  onChange: () => void;
 }
 
-export function CheckBox({ id, onClick: onClick }: CheckBoxProps) {
+export function CheckBox({ id, label, checked, indeterminate = false, onChange }: CheckBoxProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // indeterminate can only be set through the DOM
+  useEffect(() => {
+    if (inputRef.current) {
+      inputRef.current.indeterminate = indeterminate;
+    }
+  }, [indeterminate]);
+
   return (
-    <td className={styles}>
-      <div className="checkbox-wrapper">
-        <input className="inp-cbx" id={id + "check"} type="checkbox" onClick={onClick} />
-        <label className="cbx" htmlFor={id + "check"}>
-          <span>
-            <svg width="12px" height="10px">
-              <use xlinkHref="#check"></use>
-            </svg>
-          </span>
-        </label>
-        <svg className="inline-svg">
-          <symbol id="check" viewBox="0 0 12 10">
+    // the table row also toggles on click, so don't let clicks on the checkbox reach it
+    <div className="checkbox-wrapper" onClick={e => e.stopPropagation()}>
+      <input
+        ref={inputRef}
+        className="inp-cbx"
+        id={id}
+        type="checkbox"
+        aria-label={label}
+        checked={checked}
+        onChange={onChange}
+      />
+      <label className="cbx" htmlFor={id}>
+        <span>
+          <svg width="12px" height="10px" viewBox="0 0 12 10" aria-hidden="true">
             <polyline points="1.5 6 4.5 9 10.5 1"></polyline>
-          </symbol>
-        </svg>
-      </div>
-    </td>
+          </svg>
+        </span>
+      </label>
+    </div>
   );
 }

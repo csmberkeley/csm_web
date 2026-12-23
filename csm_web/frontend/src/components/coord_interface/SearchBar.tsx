@@ -3,21 +3,22 @@ import React from "react";
 import SearchIcon from "../../../static/frontend/img/search.svg";
 
 interface SearchBarProps {
-  refObject?: React.RefObject<HTMLInputElement>;
-  onChange?: React.ChangeEventHandler<HTMLInputElement>;
+  value: string;
+  onChange: (value: string) => void;
 }
 
-export const SearchBar = ({ refObject, onChange }: SearchBarProps) => {
+export const SearchBar = ({ value, onChange }: SearchBarProps) => {
   return (
     <div className="search-bar search-filter">
       <SearchIcon className="search-icon" />
       <input
         id="search-filter"
         placeholder="Search for Names or Emails..."
+        aria-label="Search for names or emails"
         className="search-input"
         type="text"
-        ref={refObject}
-        onChange={onChange}
+        value={value}
+        onChange={event => onChange(event.target.value)}
       />
     </div>
   );

@@ -1,317 +1,251 @@
-import React, { useEffect, useState } from "react";
-import { useLocation, useParams, useNavigate } from "react-router-dom";
-import { Mentor, Student, getCoordData } from "../../utils/queries/coord";
+import React, { useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+
+import { Mentor, Student, useCoordData } from "../../utils/queries/coord";
+import { PermissionError } from "../../utils/queries/helpers";
+import LoadingSpinner from "../LoadingSpinner";
 import ActionButton from "./ActionButton";
 import { CheckBox } from "./CheckBox";
-import CoordSectionDelete from "./CoordSectionDelete";
 import CoordStudentDropper from "./CoordStudentDropper";
 import DropBox from "./DropBox";
 import { SearchBar } from "./SearchBar";
-import styles from "../../css/coord_interface.scss";
 
+import BackIcon from "../../../static/frontend/img/angle-left-solid.svg";
+
+import "../../css/coord_interface.scss";
+
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const ABSENCES = ["0", "1", "2", "3+"];
+
+interface Filters {
+  day: string | null;
+  absences: string | null;
+  family: string | null;
+  sectionSize: string | null;
+}
+
+const NO_FILTERS: Filters = { day: null, absences: null, family: null, sectionSize: null };
+
+/**
+ * Whether a count matches a filter: either an exact number, or a lower bound like "3+".
+ */
+const matchesCount = (count: number, filter: string) =>
+  filter.endsWith("+") ? count >= parseInt(filter) : count === parseInt(filter);
+
+const matchesFilters = (row: Student | Mentor, search: string, filters: Filters) => {
+  const { day, absences, family, sectionSize } = filters;
+  return (
+    (row.name.toLowerCase().includes(search) || row.email.toLowerCase().includes(search)) &&
+    (day === null || (row.dayTime ?? "").startsWith(day)) &&
+    (absences === null || matchesCount((row as Student).numUnexcused, absences)) &&
+    (family === null || (row as Mentor).family === family) &&
+    (sectionSize === null || matchesCount((row as Mentor).numStudents, sectionSize))
+  );
+};
+
+/**
+ * Coordinator view of all students or mentors in a course, depending on the URL.
+ */
 export default function CoordTable() {
-  const [tableData, setTableData] = useState<Mentor[] | Student[]>([]);
-  const [searchData, setSearch] = useState<Mentor[] | Student[]>([]);
-  const [selectedData, setSelected] = useState<Mentor[] | Student[]>([]);
-  const [allSelected, setAllSelected] = useState(false);
-  const params = useParams();
-  const courseId = Number(params.id);
-  const { pathname } = useLocation();
-  const isStudents = pathname.includes("students");
-  const [currentFilter, setCurrentFilter] = useState<HTMLButtonElement | null>(null);
-  const sectionSizes = !isStudents
-    ? [...new Set(tableData.map(item => (item as Mentor).numStudents?.toString()))].sort()
-    : []; // Unique section sizes for mentors
-  const familyNames = !isStudents ? [...new Set(tableData.map(item => (item as Mentor).family))].sort() : []; // Unique family names for mentors
+  const courseId = Number(useParams().id);
+  const isStudents = /\/students\/?$/.test(useLocation().pathname);
+  // the key resets the search, filters, and selection when switching between lists
+  return <CoordTableContent key={`${courseId}-${isStudents}`} courseId={courseId} isStudents={isStudents} />;
+}
 
-  // On load
-  useEffect(() => {
-    const fetchData = async () => {
-      const data = await getCoordData(courseId, isStudents);
-      setTableData(data);
-      setSearch(data);
-    };
-    fetchData();
-  }, [pathname]);
+interface CoordTableContentProps {
+  courseId: number;
+  isStudents: boolean;
+}
+
+function CoordTableContent({ courseId, isStudents }: CoordTableContentProps) {
   const navigate = useNavigate();
+  const { data, error, isFetching, refetch } = useCoordData(courseId, isStudents);
+  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(new Set());
 
-  function reset() {
-    // Used for chainging url
-    setTableData([]);
-    setSearch([]);
-    setSelected([]);
-    setAllSelected(false);
-    const checkbox = document.getElementById("checkcheck") as HTMLInputElement;
-    checkbox.checked = false;
-    const searchFilter = document.getElementById("search-filter") as HTMLInputElement;
-    searchFilter.innerText = "";
-    searchFilter.value = "";
-    currentFilter?.classList.remove("using-filter");
+  const rows = data ?? [];
+  const visibleRows = rows.filter(row => matchesFilters(row, search.trim().toLowerCase(), filters));
+  // the selection is kept while searching, so it can include rows that are not currently visible
+  const selectedRows = rows.filter(row => selectedIds.has(row.id));
+  const numVisibleSelected = visibleRows.filter(row => selectedIds.has(row.id)).length;
+  const numHiddenSelected = selectedRows.length - numVisibleSelected;
+  const allVisibleSelected = visibleRows.length > 0 && numVisibleSelected === visibleRows.length;
+
+  const families = isStudents
+    ? []
+    : [...new Set(rows.map(row => (row as Mentor).family))].filter(family => family).sort();
+  const sectionSizes = isStudents
+    ? []
+    : [...new Set(rows.map(row => (row as Mentor).numStudents))].sort((a, b) => a - b).map(String);
+
+  function setFilter(name: keyof Filters, value: string | null) {
+    setFilters(prev => ({ ...prev, [name]: value }));
   }
 
-  // Update function for search and selected data
-  function update(filteredData: (Mentor | Student)[], filteredSelectData: (Mentor | Student)[]) {
-    setSearch(filteredData as Mentor[] | Student[]);
-    setSelected(filteredSelectData as Mentor[] | Student[]);
-    setAllSelected(false);
-    const checkbox = document.getElementById("checkcheck") as HTMLInputElement;
-    checkbox.checked = false;
-  }
-
-  // Select specific checkbox
-  function selectCheckbox(id: number) {
-    const checkbox = document.getElementById(id + "check") as HTMLInputElement;
-    checkbox.checked = !checkbox.checked;
-    if (checkbox.checked) {
-      const selectedRow = searchData.find(row => row.id === id);
-      if (selectedRow) {
-        setSelected([...selectedData, selectedRow] as Mentor[] | Student[]);
-      }
-    } else {
-      setSelected(selectedData.filter(row => row.id !== id) as Mentor[] | Student[]);
-    }
-  }
-
-  // Toggle for checkboxes
-  function toggleAllCheckboxes() {
-    if (allSelected) {
-      deselectAllCheckboxes();
-    } else {
-      selectAllCheckboxes();
-    }
-    setAllSelected(!allSelected);
-  }
-
-  // Helper for toggle
-  function selectAllCheckboxes() {
-    const checkboxes = document.querySelectorAll("input[type=checkbox]");
-    checkboxes.forEach(checkbox => {
-      (checkbox as HTMLInputElement).checked = true;
+  /** Select or deselect the given rows, leaving the rest of the selection unchanged. */
+  function setSelected(ids: number[], selected: boolean) {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      ids.forEach(id => (selected ? next.add(id) : next.delete(id)));
+      return next;
     });
-    setSelected(searchData);
-  }
-  // Helper for toggle
-  function deselectAllCheckboxes() {
-    const checkboxes = document.querySelectorAll("input[type=checkbox]");
-    checkboxes.forEach(checkbox => {
-      (checkbox as HTMLInputElement).checked = false;
-    });
-    setSelected([]);
   }
 
-  // Filter search for table
-  function filterSearch(event: React.ChangeEvent<HTMLInputElement>) {
-    const search = event.target.value.toLowerCase();
-    if (search.length === 0) {
-      update(tableData, selectedData);
-      return;
-    }
-    const filteredData = tableData.filter(row => {
-      return row.name.toLowerCase().includes(search) || row.email.toLowerCase().includes(search);
-    });
-    const filteredSelectedData = selectedData.filter(row => {
-      return row.name.toLowerCase().includes(search) || row.email.toLowerCase().includes(search);
-    });
+  const backLink = (
+    <Link to={`/courses/${courseId}`} className="coord-back-link">
+      <BackIcon className="icon" aria-hidden="true" />
+      Back to course
+    </Link>
+  );
 
-    if (currentFilter != null) {
-      currentFilter.classList.remove("using-filter");
-    }
-    update(filteredData, filteredSelectedData);
-  }
-
-  // Filter string
-  function filterString(event: React.MouseEvent<HTMLButtonElement, MouseEvent>, field: keyof Mentor | keyof Student) {
-    const filter = (event.target as HTMLButtonElement).innerText;
-    let filteredData: (Student | Mentor)[] = [];
-    let filteredSelectedData: (Student | Mentor)[] = [];
-
-    filteredData = tableData.filter(row => {
-      if (field in row) {
-        const value = row[field as keyof typeof row];
-        if (filter.includes("+")) {
-          return value != null ? value.toString() >= filter.slice(0, -1) : false;
-        }
-        return value != null ? value.toString().includes(filter) : false;
-      }
-      return false;
-    });
-    filteredSelectedData = selectedData.filter(row => {
-      if (field in row) {
-        const value = row[field as keyof typeof row];
-        if (filter.includes("+")) {
-          return value != null ? value.toString() >= filter.slice(0, -1) : false;
-        }
-        return value != null ? value.toString().includes(filter) : false;
-      }
-      return false;
-    });
-
-    checkFilter(event);
-    update(filteredData, filteredSelectedData);
-  }
-
-  // Check filter
-  function checkFilter(event: React.MouseEvent<HTMLButtonElement, MouseEvent>) {
-    const mainButton = (event.target as HTMLButtonElement).parentElement?.previousElementSibling as HTMLButtonElement;
-    if (currentFilter != null && currentFilter != mainButton) {
-      currentFilter.classList.remove("using-filter");
-    }
-    mainButton.classList.add("using-filter");
-    setCurrentFilter(mainButton);
-    const searchFilter = document.getElementById("search-filter") as HTMLInputElement;
-    if (searchFilter) {
-      searchFilter.value = "";
-    }
-  }
-
-  // Reset filters
-  function resetFilters(event: React.MouseEvent<HTMLButtonElement, MouseEvent>) {
-    const resetButton = event.target as HTMLButtonElement;
-    if (currentFilter != null && currentFilter != resetButton) {
-      return;
-    }
-    update(tableData, selectedData);
-    resetButton.classList.remove("using-filter");
-    setCurrentFilter(null);
-  }
-
-  // Function for Copy Email
-  function copyEmail() {
-    const selected: string[] = [];
-    selectedData.forEach(userSelected => {
-      selected.push(userSelected["email"]);
-    });
-
-    const defaultCopy = document.getElementById("default-copy") as HTMLDivElement;
-    const successCopy = document.getElementById("success-copy") as HTMLDivElement;
-
-    defaultCopy.classList.add("hidden");
-    successCopy.classList.remove("hidden");
-
-    // reset to default state
-    setTimeout(() => {
-      defaultCopy.classList.remove("hidden");
-      successCopy.classList.add("hidden");
-    }, 2000);
-
-    navigator.clipboard.writeText(selected.join(", "));
-  }
-
-  // Debugging Function for seeing selected data
-  function getSelectedData() {
-    console.log(selectedData);
-    return selectedData;
+  // also hide a previously loaded list if access to it was lost
+  if (error && (!data || error instanceof PermissionError)) {
+    return (
+      <div className="coord-table">
+        {backLink}
+        <div className="no-data" role="alert">
+          {error instanceof PermissionError
+            ? "You do not have permission to view this page."
+            : "Something went wrong while loading the list. Please refresh the page to try again."}
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className={styles}>
-      <div className="coord-table">
-        <div className="search-container">
-          <SearchBar onChange={filterSearch} />
-        </div>
-        <div id="table-buttons">
+    <div className="coord-table">
+      {backLink}
+      <div className="search-container">
+        <SearchBar value={search} onChange={setSearch} />
+      </div>
+      <div id="table-buttons">
+        <DropBox name="Day" items={DAYS} value={filters.day} onChange={value => setFilter("day", value)} />
+        {isStudents ? (
           <DropBox
-            items={["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]}
-            name={"Day"}
-            field={"dayTime"}
-            func={filterString}
-            reset={resetFilters}
-          ></DropBox>
-          {isStudents ? (
+            name="Absences"
+            items={ABSENCES}
+            value={filters.absences}
+            onChange={value => setFilter("absences", value)}
+          />
+        ) : (
+          <>
             <DropBox
-              items={["0", "1", "2", "3+"]}
-              name={"Absences"}
-              field={"numUnexcused"}
-              func={filterString}
-              reset={resetFilters}
-            ></DropBox>
-          ) : (
-            <>
-              <DropBox
-                items={familyNames}
-                name={"Family"}
-                field={"family"}
-                func={filterString}
-                reset={resetFilters}
-              ></DropBox>
-              <DropBox
-                items={sectionSizes}
-                name={"Section Size"}
-                field={"numStudents"}
-                func={filterString}
-                reset={resetFilters}
-              ></DropBox>
-            </>
+              name="Family"
+              items={families}
+              value={filters.family}
+              onChange={value => setFilter("family", value)}
+            />
+            <DropBox
+              name="Section Size"
+              items={sectionSizes}
+              value={filters.sectionSize}
+              onChange={value => setFilter("sectionSize", value)}
+            />
+          </>
+        )}
+      </div>
+
+      <div id="table-header">
+        <div>
+          <span className="title">{isStudents ? "Students List" : "Mentors List"}</span>
+          {selectedRows.length > 0 && (
+            <span className="selection-info">
+              {selectedRows.length} selected
+              {numHiddenSelected > 0 && ` (${numHiddenSelected} not shown)`}
+              <button className="clear-selection" onClick={() => setSelectedIds(new Set())}>
+                Clear
+              </button>
+            </span>
           )}
         </div>
-
-        <div id="table-header">
-          {isStudents ? <div className="title">Students List</div> : <div className="title">Mentors List</div>}
-          <ActionButton copyEmail={copyEmail} reset={reset} />
-          {/* <button onClick={getSelectedData}></button>  Used for looking at how the selectedData looks like */}
-          {/* {isStudents ? <CoordStudentDropper/> : <CoordSectionDelete></CoordSectionDelete>} */}
+        <div className="action-buttons">
+          {isStudents && (
+            <CoordStudentDropper
+              courseId={courseId}
+              selectedStudents={selectedRows as Student[]}
+              onDropped={students =>
+                setSelected(
+                  students.map(student => student.id),
+                  false
+                )
+              }
+            />
+          )}
+          <ActionButton
+            courseId={courseId}
+            isStudents={isStudents}
+            selectedEmails={selectedRows.map(row => row.email)}
+          />
         </div>
-
-        <table>
-          <thead>
-            <tr>
-              <CheckBox id="check" onClick={toggleAllCheckboxes} />
-              <th>Name</th>
-              <th>Email</th>
-              {isStudents ? (
-                <>
-                  <th>Mentor Name</th>
-                  <th>Time</th>
-                  <th>Unexcused Absences</th>
-                </>
-              ) : (
-                <>
-                  <th>Family</th>
-                  <th>Time</th>
-                  <th>Section Size</th>
-                </>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {searchData.length === 0 ? <div className="no-data">No data found...</div> : null}
-
-            {searchData.map(row => (
-              <tr
-                key={row.id}
-                className="data-row"
-                onDoubleClick={() => navigate(`/sections/${row.section}`)}
-                onClick={() => selectCheckbox(row.id)}
-              >
-                <CheckBox
-                  id={row.id.toString()}
-                  onClick={e => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                  }}
-                />
-                {isStudents ? (
-                  <>
-                    <td>{row.name}</td>
-                    <td>{row.email}</td>
-                    <td>{(row as Student).mentorName}</td>
-                    <td>{row.dayTime}</td>
-                    <td>{(row as Student).numUnexcused}</td>
-                  </>
-                ) : (
-                  <>
-                    <td>{row.name}</td>
-                    <td>{row.email}</td>
-                    <td>{(row as Mentor).family}</td>
-                    <td>{row.dayTime}</td>
-                    <td>{(row as Mentor).numStudents}</td>
-                  </>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
+
+      {error && (
+        <div className="stale-data" role="alert">
+          The list could not be refreshed and may be out of date.
+          <button className="coord-action-btn" onClick={() => refetch()} disabled={isFetching}>
+            Try again
+          </button>
+        </div>
+      )}
+
+      <table>
+        <thead>
+          <tr>
+            <th>
+              <CheckBox
+                id="select-all"
+                label="Select all"
+                checked={allVisibleSelected}
+                indeterminate={numVisibleSelected > 0 && !allVisibleSelected}
+                onChange={() =>
+                  setSelected(
+                    visibleRows.map(row => row.id),
+                    !allVisibleSelected
+                  )
+                }
+              />
+            </th>
+            <th>Name</th>
+            <th>Email</th>
+            <th>{isStudents ? "Mentor Name" : "Family"}</th>
+            <th>Time</th>
+            <th>{isStudents ? "Unexcused Absences" : "Section Size"}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {visibleRows.length === 0 && (
+            <tr>
+              <td className="no-data" colSpan={6}>
+                {data ? "No data found..." : <LoadingSpinner />}
+              </td>
+            </tr>
+          )}
+          {visibleRows.map(row => (
+            <tr
+              key={row.id}
+              className="data-row"
+              onDoubleClick={() => navigate(`/sections/${row.section}`)}
+              onClick={() => setSelected([row.id], !selectedIds.has(row.id))}
+            >
+              <td>
+                <CheckBox
+                  id={`select-${row.id}`}
+                  label={`Select ${row.name}`}
+                  checked={selectedIds.has(row.id)}
+                  onChange={() => setSelected([row.id], !selectedIds.has(row.id))}
+                />
+              </td>
+              <td>{row.name}</td>
+              <td>{row.email}</td>
+              <td>{isStudents ? (row as Student).mentorName : (row as Mentor).family}</td>
+              <td>{row.dayTime}</td>
+              <td>{isStudents ? (row as Student).numUnexcused : (row as Mentor).numStudents}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

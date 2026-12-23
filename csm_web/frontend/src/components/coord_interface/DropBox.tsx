@@ -1,24 +1,37 @@
 import React from "react";
-import { Mentor, Student } from "../../utils/queries/coord";
 
 interface DropBoxProps {
-  items: Array<string>;
   name: string;
-  field: keyof Mentor | keyof Student;
-  func: (event: React.MouseEvent<HTMLButtonElement, MouseEvent>, field: keyof Mentor | keyof Student) => void;
-  reset: (event: React.MouseEvent<HTMLButtonElement, MouseEvent>) => void;
+  items: string[];
+  /** Currently selected item, or null if the filter is not in use. */
+  value: string | null;
+  onChange: (value: string | null) => void;
 }
 
-export default function DropBox({ name, items, func, field, reset }: DropBoxProps) {
+/**
+ * Dropdown for a table filter. Clicking on the main button clears the filter.
+ */
+export default function DropBox({ name, items, value, onChange }: DropBoxProps) {
   return (
     <div className="dropdown">
-      <button className="dropbtn" onClick={event => reset(event)}>
-        {name}
+      <button
+        className={`dropbtn ${value !== null ? "using-filter" : ""}`}
+        title={value !== null ? `Clear ${name} filter` : undefined}
+        onClick={() => onChange(null)}
+      >
+        {value !== null ? `${name}: ${value}` : name}
         <div></div>
       </button>
       <div className="dropdown-content">
         {items.map(item => (
-          <button onClick={event => func(event, field)} key={item}>
+          <button
+            key={item}
+            onClick={event => {
+              // the dropdown stays open while it has focus
+              event.currentTarget.blur();
+              onChange(item);
+            }}
+          >
             {item}
           </button>
         ))}
