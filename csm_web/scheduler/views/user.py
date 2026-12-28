@@ -14,6 +14,14 @@ from .utils import viewset_with
 from ..models import Coordinator, User, delete_stored_photo
 from scheduler.serializers import UserProfileSerializer
 
+PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024
+# PNGs and progressive JPEGs buffer the full image; baseline JPEGs downscale as they decode,
+# but only if both sides reach four times the target size (thumbnail() requests double it)
+PROFILE_PHOTO_MAX_PIXELS = 20_000_000
+PROFILE_PHOTO_MAX_PIXELS_BASELINE_JPEG = 50_000_000
+PROFILE_PHOTO_BASELINE_JPEG_MIN_SIDE = 1600
+PROFILE_PHOTO_MAX_DIMENSIONS = (400, 400)
+PROFILE_PHOTO_EXTENSIONS = {"JPEG": "jpg", "PNG": "png"}
 
 class UserViewSet(*viewset_with("list")):
     serializer_class = None
@@ -44,17 +52,6 @@ def userinfo(request):
     else:
         serializer = UserProfileSerializer(request.user)
     return Response(serializer.data, status=status.HTTP_200_OK)
-
-
-PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024
-# PNGs and progressive JPEGs buffer the full image; baseline JPEGs downscale as they decode,
-# but only if both sides reach four times the target size (thumbnail() requests double it)
-PROFILE_PHOTO_MAX_PIXELS = 20_000_000
-PROFILE_PHOTO_MAX_PIXELS_BASELINE_JPEG = 50_000_000
-PROFILE_PHOTO_BASELINE_JPEG_MIN_SIDE = 1600
-PROFILE_PHOTO_MAX_DIMENSIONS = (400, 400)
-PROFILE_PHOTO_EXTENSIONS = {"JPEG": "jpg", "PNG": "png"}
-
 
 def process_profile_photo(photo):
     """

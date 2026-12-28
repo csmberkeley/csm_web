@@ -1,10 +1,6 @@
 @use "base/variables" as *;
 
-$profile-border: #dcdcdc;
-$profile-label: #555;
-$profile-hint: #8a8a8a;
-
-.my-profile {
+.profile {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -20,7 +16,7 @@ $profile-hint: #8a8a8a;
   }
 }
 
-.my-profile-header {
+.profile-header {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
@@ -29,23 +25,10 @@ $profile-hint: #8a8a8a;
 
   padding-bottom: 20px;
 
-  border-bottom: 1px solid #e5e5e5;
-
-  .primary-btn {
-    flex-shrink: 0;
-    height: 42px;
-    padding: 0 22px;
-    white-space: nowrap;
-
-    &.my-profile-saved:disabled {
-      color: #2e7d4f;
-      cursor: default;
-      background-color: $csm-green-lightened;
-    }
-  }
+  border-bottom: 1px solid $csm-neutral;
 }
 
-.my-profile-title {
+.profile-title {
   margin: 0;
   font-size: 2rem;
   font-weight: 500;
@@ -56,15 +39,15 @@ $profile-hint: #8a8a8a;
   }
 }
 
-.my-profile-account {
+.profile-account {
   margin: 0;
-  color: $profile-hint;
+  color: $csm-content-title-color;
   overflow-wrap: anywhere;
 }
 
 /// Photo row
 
-.my-profile-photo-row {
+.profile-photo-row {
   display: flex;
   flex-wrap: wrap;
   gap: 56px;
@@ -79,7 +62,7 @@ $profile-hint: #8a8a8a;
   }
 }
 
-.my-profile-avatar-overlay {
+.profile-avatar-overlay {
   position: absolute;
   inset: 0;
 
@@ -89,7 +72,7 @@ $profile-hint: #8a8a8a;
 
   color: white;
 
-  background-color: rgb(0 0 0 / 45%);
+  background-color: rgb(0 0 0 / 60%);
   border-radius: 50%;
   opacity: 0;
 
@@ -98,11 +81,10 @@ $profile-hint: #8a8a8a;
   .icon {
     width: 2rem;
     height: 2rem;
-    stroke-width: 2;
   }
 }
 
-.my-profile-avatar-btn {
+.profile-avatar-btn {
   position: relative;
 
   flex-shrink: 0;
@@ -121,13 +103,13 @@ $profile-hint: #8a8a8a;
     cursor: not-allowed;
   }
 
-  &:focus-visible .my-profile-avatar-overlay,
-  &:not(:disabled):hover .my-profile-avatar-overlay {
+  &:focus-visible .profile-avatar-overlay,
+  &:not(:disabled):hover .profile-avatar-overlay {
     opacity: 1;
   }
 }
 
-.my-profile-avatar {
+.profile-avatar {
   display: block;
   width: 128px;
   height: 128px;
@@ -135,7 +117,7 @@ $profile-hint: #8a8a8a;
   border-radius: 50%;
 }
 
-.my-profile-avatar-empty {
+.profile-avatar-empty {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -146,7 +128,7 @@ $profile-hint: #8a8a8a;
   background-color: $csm-green-lightened;
 }
 
-.my-profile-photo-info {
+.profile-photo-info {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -158,12 +140,12 @@ $profile-hint: #8a8a8a;
   }
 }
 
-.my-profile-photo-actions {
+.profile-photo-actions {
   display: flex;
   gap: 20px;
   margin-top: 10px;
 
-  // a grid keeps the two buttons exactly equal, whatever their borders
+  // equal-width buttons that fill the row
   @media (width <= 700px) {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -171,122 +153,61 @@ $profile-hint: #8a8a8a;
     width: 100%;
     margin-top: 6px;
   }
-
-  button {
-    box-sizing: border-box;
-    width: 156px;
-    height: 42px;
-
-    @media (width <= 700px) {
-      width: 100%;
-      min-width: 0;
-      padding: 0 6px;
-      white-space: nowrap;
-    }
-  }
 }
 
-.my-profile-outline-btn {
-  font-family: inherit;
-  color: #777;
-
-  cursor: pointer;
-
-  background-color: white;
-  border: 1px solid $profile-border;
-  border-radius: 10px;
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
-
-  &:not(:disabled):hover {
-    background-color: #f7f7f7;
-  }
-}
-
-.my-profile-unsaved {
+.profile-unsaved {
   font-size: 0.85rem;
   font-weight: 600;
-  color: #b26a00;
+  color: $csm-content-title-color;
 }
 
 /// Fields
 
-.my-profile-field {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.my-profile-label {
-  font-size: 1.05rem;
-  font-weight: 600;
-  color: $profile-label;
-}
-
-.my-profile-hint,
-.my-profile-count {
+.profile-hint,
+.profile-count {
   font-size: 0.85rem;
-  color: $profile-hint;
+  color: $csm-content-title-color;
 }
 
-.my-profile-count {
+.profile-count {
   align-self: flex-end;
+  font-weight: normal;
 }
 
-.my-profile-error {
+.profile-error {
   font-size: 0.85rem;
   color: $csm-danger;
 }
 
-.my-profile-input {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 12px 16px;
-
-  font: inherit;
-
-  background-color: white;
-  border: 1px solid $profile-border;
-  border-radius: 6px;
-
-  &:focus {
-    border-color: $csm-green;
-    outline: none;
-    box-shadow: 0 0 0 3px $csm-green-lightened;
-  }
+// fill the row; the look comes from the shared form styles
+.profile-input {
+  align-self: stretch;
 }
 
-select.my-profile-input {
-  padding-right: 40px;
-
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23555' stroke-width='1.5'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 16px center;
+// a shadow rather than a border, so the box doesn't change size
+.profile-input-invalid {
+  box-shadow: 0 0 0 2px $csm-danger;
 }
 
-.my-profile-count-limit {
+.profile-count-limit {
   font-weight: 600;
   color: $csm-danger-darkened;
 }
 
-textarea.my-profile-input {
-  min-height: 140px;
+.profile-bio-input {
+  height: 140px;
   resize: vertical;
 }
 
 /// Dialogs
 
-.my-profile-dialog-title {
+.profile-dialog-title {
   margin: 0;
   font-weight: 500;
   color: $csm-content-title-color;
 }
 
-.my-profile-dialog-actions {
+.profile-dialog-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
@@ -295,30 +216,28 @@ textarea.my-profile-input {
 
   button {
     flex: 1 1 auto;
-    height: 42px;
-    padding: 0 18px;
   }
 }
 
-.my-profile-leave {
+.profile-leave {
   display: flex;
   flex-direction: column;
   gap: 16px;
   max-width: 400px;
 }
 
-.my-profile-leave-text {
+.profile-leave-text {
   margin: 0;
 }
 
-.my-profile-crop {
+.profile-crop {
   display: flex;
   flex-direction: column;
   gap: 12px;
   align-items: center;
 }
 
-.my-profile-crop-viewport {
+.profile-crop-viewport {
   position: relative;
 
   overflow: hidden;
@@ -326,7 +245,7 @@ textarea.my-profile-input {
   touch-action: none;
   cursor: grab;
 
-  background-color: #222;
+  background-color: black;
   border-radius: 8px;
 
   &.dragging {
@@ -334,7 +253,7 @@ textarea.my-profile-input {
   }
 }
 
-.my-profile-crop-image {
+.profile-crop-image {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -346,17 +265,17 @@ textarea.my-profile-input {
 }
 
 // darkens everything outside the circle that will be shown on the profile
-.my-profile-crop-mask {
+.profile-crop-mask {
   position: absolute;
   inset: 0;
 
   pointer-events: none;
 
   border-radius: 50%;
-  box-shadow: 0 0 0 9999px rgb(0 0 0 / 55%);
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 60%);
 }
 
-.my-profile-crop-zoom {
+.profile-crop-zoom {
   display: flex;
   gap: 12px;
   align-items: center;

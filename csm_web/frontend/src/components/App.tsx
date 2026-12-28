@@ -8,8 +8,8 @@ import { Role } from "../utils/types";
 import { emptyRoles, Roles } from "../utils/user";
 import CourseMenu from "./CourseMenu";
 import Home from "./Home";
-import MyProfile from "./MyProfile";
 import Policies from "./Policies";
+import ProfilePage from "./ProfilePage";
 import CoordTable from "./coord_interface/CoordTable";
 import { DataExport } from "./data_export/DataExport";
 import { EnrollmentMatcher } from "./enrollment_automation/EnrollmentMatcher";
@@ -45,7 +45,7 @@ const App = () => {
           <Route path="resources/*" element={<Resources />} />
           <Route path="matcher/*" element={<EnrollmentMatcher />} />
           <Route path="policies/*" element={<Policies />} />
-          <Route path="myprofile/*" element={<MyProfile />} />
+          <Route path="profile/*" element={<ProfilePage />} />
           <Route path="export/*" element={<DataExport />} />
           <Route path="*" element={<NotFound />} />
         </Route>
@@ -97,11 +97,11 @@ function Header(): React.ReactElement {
       location.pathname.startsWith("/resources") ||
       location.pathname.startsWith("/matcher") ||
       location.pathname.startsWith("/policies") ||
-      location.pathname.startsWith("/myprofile")
+      location.pathname.startsWith("/profile")
     ) {
       isActive = false;
     }
-    return navlinkClass({ isActive });
+    return navlinkClass({ isActive, isPending: false, isTransitioning: false });
   };
 
   const [activeMatcherRoles, setActiveMatcherRoles] = useState<Roles>(emptyRoles());
@@ -147,7 +147,7 @@ function Header(): React.ReactElement {
         ) : null}
       </div>
       <div className="site-title-group">
-        <NavLink to="/myprofile" className={navlinkClassSubtitle}>
+        <NavLink to="/profile" className={navlinkClassSubtitle}>
           <div className="site-profile-link">
             {userInfo?.profilePhoto && userInfo.profilePhoto !== brokenPhotoUrl && (
               <img
@@ -157,7 +157,7 @@ function Header(): React.ReactElement {
                 onError={() => setBrokenPhotoUrl(userInfo.profilePhoto)}
               />
             )}
-            <h3 className="site-subtitle">My Profile</h3>
+            <h3 className="site-subtitle">Profile</h3>
           </div>
         </NavLink>
         <NavLink to="/policies" className={navlinkClassSubtitle}>

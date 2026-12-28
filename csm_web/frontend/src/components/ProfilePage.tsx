@@ -12,16 +12,16 @@ import PhotoCropper from "./PhotoCropper";
 import CameraIcon from "../../static/frontend/img/camera.svg";
 import CheckIcon from "../../static/frontend/img/check.svg";
 
-import "../css/my-profile.scss";
+import "../css/profile.scss";
 
 const NAME_MAX = 50;
+const PRONOUNS_MAX = 50;
 const BIO_MAX = 500;
 // limits the chosen photo; only its small crop is uploaded, which the server limits separately
 const PHOTO_MAX_MB = 25;
 const PHOTO_MAX_BYTES = PHOTO_MAX_MB * 1024 * 1024;
 const PHOTO_TYPES = ["image/jpeg", "image/png"];
 const PHOTO_EXTENSIONS = [".jpg", ".jpeg", ".jfif", ".png"];
-const PRONOUN_OPTIONS = ["She/her", "He/him", "They/them", "Prefer not to say"];
 
 // browsers get a file's type from the OS, which on Windows can be blank or unusual;
 // this is only a quick check, since the server verifies the actual image
@@ -30,7 +30,7 @@ const isAllowedPhoto = (file: File): boolean => {
   return PHOTO_TYPES.includes(file.type) || PHOTO_EXTENSIONS.some(extension => fileName.endsWith(extension));
 };
 
-const MyProfile = (): React.ReactElement => {
+const ProfilePage = (): React.ReactElement => {
   const { data: userInfo, isSuccess: userInfoLoaded } = useUserInfo();
   const updateUserInfo = useUserInfoUpdateMutation();
   const uploadPhoto = useUserPhotoUploadMutation();
@@ -41,6 +41,8 @@ const MyProfile = (): React.ReactElement => {
   const [bio, setBio] = useState("");
   const [photoError, setPhotoError] = useState("");
   const [saveError, setSaveError] = useState("");
+  // set when saving without a name, until the user edits it
+  const [nameMissing, setNameMissing] = useState(false);
   // photo changes wait for "Save changes"; until then they are only previewed
   const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
   const [photoRemoved, setPhotoRemoved] = useState(false);
@@ -78,14 +80,14 @@ const MyProfile = (): React.ReactElement => {
     return () => URL.revokeObjectURL(url);
   }, [pendingPhoto]);
 
-  // compare what the server would store, since it collapses name spacing and trims the bio
+  // compare what the server would store, since it collapses name spacing and trims the pronouns and bio
   const normalizedName = name.trim().replace(/\s+/g, " ");
   const nameChanged = normalizedName !== savedName.replace(/\s+/g, " ");
-  const textChanged = userInfoLoaded && (nameChanged || pronouns !== userInfo.pronouns || bio.trim() !== userInfo.bio);
+  const textChanged =
+    userInfoLoaded && (nameChanged || pronouns.trim() !== userInfo.pronouns || bio.trim() !== userInfo.bio);
   const photoChanged = pendingPhoto !== null || photoRemoved;
-  const hasUnsavedEdits = userInfoLoaded && (textChanged || photoChanged);
-  const hasChanges = hasUnsavedEdits && (normalizedName !== "" || !nameChanged);
-  const leaveWarning = useUnsavedChangesWarning(hasUnsavedEdits || isSaving);
+  const hasChanges = userInfoLoaded && (textChanged || photoChanged);
+  const leaveWarning = useUnsavedChangesWarning(hasChanges || isSaving);
 
   // any new edit turns the button back into "Save changes"
   useEffect(() => {
@@ -131,6 +133,11 @@ const MyProfile = (): React.ReactElement => {
     e.preventDefault();
     setPhotoError("");
     setSaveError("");
+
+    if (!normalizedName) {
+      setNameMissing(true);
+      return;
+    }
 
     // save the photo first, so a rejected file stops the save before anything has changed
     try {
@@ -180,54 +187,50 @@ const MyProfile = (): React.ReactElement => {
 
   return (
     <>
-      <form className="my-profile" onSubmit={handleSave}>
-        <div className="my-profile-header">
-          <h2 className="my-profile-title">Edit Profile</h2>
-          <button
-            type="submit"
-            className={`primary-btn${showSaved ? " my-profile-saved" : ""}`}
-            disabled={!hasChanges || isSaving}
-          >
+      <form className="profile" onSubmit={handleSave}>
+        <div className="profile-header">
+          <h2 className="profile-title">Edit Profile</h2>
+          <button type="submit" className="primary-btn" disabled={!hasChanges || isSaving}>
             {showSaved && <CheckIcon className="icon" />}
             {isSaving ? "Saving..." : showSaved ? "Changes saved" : "Save changes"}
           </button>
         </div>
 
         {userInfoLoaded && (
-          <p className="my-profile-account">
+          <p className="profile-account">
             Signed in as <strong>{userInfo.email}</strong>
           </p>
         )}
 
-        {saveError && <span className="my-profile-error">{saveError}</span>}
+        {saveError && <span className="profile-error">{saveError}</span>}
 
-        <div className="my-profile-photo-row">
+        <div className="profile-photo-row">
           <button
             type="button"
-            className="my-profile-avatar-btn"
+            className="profile-avatar-btn"
             aria-label="Change profile photo"
             disabled={isSaving}
             onClick={openPhotoPicker}
           >
             {photoUrl && photoUrl !== brokenPhotoUrl ? (
-              <img className="my-profile-avatar" src={photoUrl} alt="" onError={() => setBrokenPhotoUrl(photoUrl)} />
+              <img className="profile-avatar" src={photoUrl} alt="" onError={() => setBrokenPhotoUrl(photoUrl)} />
             ) : (
-              <span className="my-profile-avatar my-profile-avatar-empty">{initials}</span>
+              <span className="profile-avatar profile-avatar-empty">{initials}</span>
             )}
-            <span className="my-profile-avatar-overlay">
-              <CameraIcon className="icon outline" />
+            <span className="profile-avatar-overlay">
+              <CameraIcon className="icon" />
             </span>
           </button>
-          <div className="my-profile-photo-info">
-            <span className="my-profile-label">Profile photo</span>
-            <span className="my-profile-hint">JPG or PNG · Max {PHOTO_MAX_MB} MB</span>
-            <div className="my-profile-photo-actions">
+          <div className="profile-photo-info">
+            <span className="form-label">Profile photo</span>
+            <span className="profile-hint">JPG or PNG · Max {PHOTO_MAX_MB} MB</span>
+            <div className="profile-photo-actions">
               <button type="button" className="primary-btn" disabled={isSaving} onClick={openPhotoPicker}>
                 Upload photo
               </button>
               <button
                 type="button"
-                className="my-profile-outline-btn"
+                className="secondary-btn"
                 disabled={!photoUrl || isSaving}
                 onClick={handlePhotoRemove}
               >
@@ -235,11 +238,11 @@ const MyProfile = (): React.ReactElement => {
               </button>
             </div>
             {unsavedPhotoHint && (
-              <span className="my-profile-unsaved" role="status">
+              <span className="profile-unsaved" role="status">
                 {unsavedPhotoHint}
               </span>
             )}
-            {photoError && <span className="my-profile-error">{photoError}</span>}
+            {photoError && <span className="profile-error">{photoError}</span>}
             <input
               ref={fileInputRef}
               type="file"
@@ -250,41 +253,39 @@ const MyProfile = (): React.ReactElement => {
           </div>
         </div>
 
-        <label className="my-profile-field">
-          <span className="my-profile-label">Name</span>
+        <label className="form-label">
+          Name
           <input
-            className="my-profile-input"
+            className={`form-input profile-input${nameMissing ? " profile-input-invalid" : ""}`}
+            aria-invalid={nameMissing}
             value={name}
             maxLength={NAME_MAX}
             readOnly={isSaving}
-            onChange={e => setName(e.target.value)}
+            onChange={e => {
+              setName(e.target.value);
+              setNameMissing(false);
+            }}
           />
-          <span className="my-profile-count">
+          <span className="profile-count">
             {name.length}/{NAME_MAX}
           </span>
         </label>
 
-        <label className="my-profile-field">
-          <span className="my-profile-label">Pronouns</span>
-          <select
-            className="my-profile-input"
+        <label className="form-label">
+          Pronouns
+          <input
+            className="form-input profile-input"
             value={pronouns}
-            disabled={isSaving}
+            maxLength={PRONOUNS_MAX}
+            readOnly={isSaving}
             onChange={e => setPronouns(e.target.value)}
-          >
-            <option value="">Select pronouns</option>
-            {PRONOUN_OPTIONS.map(option => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
+          />
         </label>
 
-        <label className="my-profile-field">
-          <span className="my-profile-label">Bio</span>
+        <label className="form-label">
+          Bio
           <textarea
-            className="my-profile-input"
+            className="form-input profile-input profile-bio-input"
             placeholder="Tell us a little about yourself..."
             value={bio}
             maxLength={BIO_MAX}
@@ -293,7 +294,7 @@ const MyProfile = (): React.ReactElement => {
           />
           {/* only shown once the limit is reached, to explain why typing stops */}
           {bio.length >= BIO_MAX && (
-            <span className="my-profile-count my-profile-count-limit" role="status">
+            <span className="profile-count profile-count-limit" role="status">
               {bio.length}/{BIO_MAX}
             </span>
           )}
@@ -311,11 +312,11 @@ const MyProfile = (): React.ReactElement => {
 
       {leaveWarning.showWarning && (
         <Modal closeModal={leaveWarning.stay}>
-          <div className="my-profile-leave">
-            <h3 className="my-profile-dialog-title">Leave without saving?</h3>
-            <p className="my-profile-leave-text">Your changes on this page haven&apos;t been saved.</p>
-            <div className="my-profile-dialog-actions">
-              <button type="button" className="my-profile-outline-btn" onClick={leaveWarning.stay}>
+          <div className="profile-leave">
+            <h3 className="profile-dialog-title">Leave without saving?</h3>
+            <p className="profile-leave-text">Your changes on this page haven&apos;t been saved.</p>
+            <div className="profile-dialog-actions">
+              <button type="button" className="secondary-btn" onClick={leaveWarning.stay}>
                 Keep editing
               </button>
               <button type="button" className="danger-btn" onClick={leaveWarning.leave}>
@@ -329,4 +330,4 @@ const MyProfile = (): React.ReactElement => {
   );
 };
 
-export default MyProfile;
+export default ProfilePage;

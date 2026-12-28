@@ -225,11 +225,11 @@ const PhotoCropper = ({ file, onCancel, onConfirm, onError }: PhotoCropperProps)
 
   return (
     <Modal closeModal={onCancel}>
-      <div className="my-profile-crop">
-        <h3 className="my-profile-dialog-title">Adjust your photo</h3>
+      <div className="profile-crop">
+        <h3 className="profile-dialog-title">Adjust your photo</h3>
         <div
           ref={viewportRef}
-          className={`my-profile-crop-viewport${isDragging ? " dragging" : ""}`}
+          className={`profile-crop-viewport${isDragging ? " dragging" : ""}`}
           style={{ width: viewportSize, height: viewportSize }}
           role="group"
           aria-label="Photo position. Drag or use the arrow keys to move it, and plus or minus to zoom."
@@ -240,7 +240,7 @@ const PhotoCropper = ({ file, onCancel, onConfirm, onError }: PhotoCropperProps)
           {imageUrl && (
             <img
               ref={imageRef}
-              className="my-profile-crop-image"
+              className="profile-crop-image"
               src={imageUrl}
               alt=""
               draggable={false}
@@ -257,11 +257,11 @@ const PhotoCropper = ({ file, onCancel, onConfirm, onError }: PhotoCropperProps)
               onError={() => onError("Photo must be a JPG or PNG.")}
             />
           )}
-          <div className="my-profile-crop-mask" />
+          <div className="profile-crop-mask" />
         </div>
-        <span className="my-profile-hint">Drag to reposition</span>
-        <label className="my-profile-crop-zoom">
-          <span className="my-profile-hint">Zoom</span>
+        <span className="profile-hint">Drag to reposition</span>
+        <label className="profile-crop-zoom">
+          <span className="profile-hint">Zoom</span>
           <input
             type="range"
             min={1}
@@ -272,8 +272,8 @@ const PhotoCropper = ({ file, onCancel, onConfirm, onError }: PhotoCropperProps)
             onChange={e => changeZoom(Number(e.target.value))}
           />
         </label>
-        <div className="my-profile-dialog-actions">
-          <button type="button" className="my-profile-outline-btn" onClick={onCancel}>
+        <div className="profile-dialog-actions">
+          <button type="button" className="secondary-btn" onClick={onCancel}>
             Cancel
           </button>
           <button type="button" className="primary-btn" disabled={!imageSize} onClick={handleConfirm}>

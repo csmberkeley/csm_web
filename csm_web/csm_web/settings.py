@@ -262,7 +262,8 @@ SOCIAL_AUTH_PIPELINE = (
     "social_core.pipeline.user.create_user",
     "social_core.pipeline.social_auth.associate_user",
     "social_core.pipeline.social_auth.load_extra_data",
-    "scheduler.utils.social_auth.keep_edited_names",
+    # stops google login from overwriting names edited on the Profile page
+    "scheduler.utils.social_auth.keep_edited_names", 
     "social_core.pipeline.user.user_details",
 )
 
