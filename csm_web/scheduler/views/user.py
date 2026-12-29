@@ -4,15 +4,15 @@ from io import BytesIO
 from django.core.files.base import ContentFile
 from django.db import transaction
 from PIL import Image, ImageOps, UnidentifiedImageError
+from rest_framework import status
+from rest_framework.decorators import api_view, parser_classes
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
-from rest_framework import status
-from rest_framework.decorators import api_view, parser_classes
-
-from .utils import viewset_with
-from ..models import Coordinator, User, delete_stored_photo
 from scheduler.serializers import UserProfileSerializer
+
+from ..models import Coordinator, User, delete_stored_photo
+from .utils import viewset_with
 
 PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024
 # PNGs and progressive JPEGs buffer the full image; baseline JPEGs downscale as they decode,
@@ -23,11 +23,13 @@ PROFILE_PHOTO_BASELINE_JPEG_MIN_SIDE = 1600
 PROFILE_PHOTO_MAX_DIMENSIONS = (400, 400)
 PROFILE_PHOTO_EXTENSIONS = {"JPEG": "jpg", "PNG": "png"}
 
+
 class UserViewSet(*viewset_with("list")):
     serializer_class = None
     queryset = User.objects.all()
 
     def list(self, request):
+        """List all user emails, for coordinators and superusers only."""
         if not (
             request.user.is_superuser
             or Coordinator.objects.filter(user=request.user).exists()
@@ -52,6 +54,7 @@ def userinfo(request):
     else:
         serializer = UserProfileSerializer(request.user)
     return Response(serializer.data, status=status.HTTP_200_OK)
+
 
 def process_profile_photo(photo):
     """
