@@ -7,11 +7,21 @@ from rest_framework.test import APIClient
 from scheduler.factories import CourseFactory, MentorFactory, UserFactory
 from scheduler.models import Course
 
+# imported here, not on the first request: the limiter keeps the clock it loads with, and
+# that could be another test's frozen one
+from scheduler.views.public import PublicProfilesThrottle
+
 
 @pytest.fixture(name="client")
 def fixture_client():
     """A client that isn't logged in, like a visitor to the CSM website."""
     return APIClient()
+
+
+@pytest.fixture(autouse=True)
+def fixture_reset_rate_limit():
+    """Start each test with no requests counted towards the rate limit."""
+    PublicProfilesThrottle.cache.clear()
 
 
 def get_profiles(client):
@@ -55,6 +65,24 @@ def test_shares_nothing_private(client):
 
     assert set(profile) == {"name", "pronouns", "details", "imgUrl", "courses"}
     assert user.email not in str(profile)
+
+
+@pytest.mark.django_db
+def test_limits_requests_per_visitor(client):
+    """Each visitor gets 60 requests a minute, and can't dodge it with a fake address."""
+    url = reverse("public_profiles")
+    # Heroku's router adds the visitor's real address last
+    for i in range(60):
+        response = client.get(url, HTTP_X_FORWARDED_FOR=f"10.0.0.{i}, 203.0.113.1")
+        assert response.status_code == 200
+
+    response = client.get(url, HTTP_X_FORWARDED_FOR="10.0.0.99, 203.0.113.1")
+    assert response.status_code == 429
+    assert "Retry-After" in response
+
+    # other visitors aren't affected
+    response = client.get(url, HTTP_X_FORWARDED_FOR="203.0.113.2")
+    assert response.status_code == 200
 
 
 @pytest.mark.django_db

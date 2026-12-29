@@ -286,6 +286,9 @@ REST_FRAMEWORK = {
     "DEFAULT_PARSER_CLASSES": [
         "djangorestframework_camel_case.parser.CamelCaseJSONParser",
     ],
+    # rate limits trust only the address added by Heroku's router, the last one in
+    # X-Forwarded-For; visitors can fake the others
+    "NUM_PROXIES": 1,
 }
 
 if DJANGO_ENV == DEVELOPMENT:
@@ -298,7 +301,12 @@ CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.db.DatabaseCache",
         "LOCATION": "db_cache_table",
-    }
+    },
+    # rate limit counts; kept in memory, so each server process counts separately
+    "throttle": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "throttle",
+    },
 }
 
 # Logging

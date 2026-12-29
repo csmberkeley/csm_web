@@ -1,13 +1,16 @@
+from django.core.cache import caches
 from django.utils import timezone
 from rest_framework.decorators import (
     api_view,
     authentication_classes,
     permission_classes,
     renderer_classes,
+    throttle_classes,
 )
 from rest_framework.permissions import AllowAny
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 
 from ..models import Mentor
 
@@ -21,9 +24,17 @@ PUBLIC_PROFILES_HEADERS = {
 }
 
 
+class PublicProfilesThrottle(AnonRateThrottle):
+    """Limit how often each visitor can request the public profiles."""
+
+    cache = caches["throttle"]
+    rate = "60/min"
+
+
 @api_view(["GET"])
 @authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes([PublicProfilesThrottle])
 # keys are written as the website expects; the default renderer would rewrite course names
 @renderer_classes([JSONRenderer])
 def public_profiles(request):
