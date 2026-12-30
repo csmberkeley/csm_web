@@ -16,7 +16,9 @@ import {
   emptyFormErrors,
   emptyTouched,
   allTouched,
-  Resource
+  Resource,
+  getScheduleErrors,
+  ScheduleField
 } from "./ResourceTypes";
 import ResourceWorksheetEdit from "./ResourceWorksheetEdit";
 
@@ -33,7 +35,7 @@ interface ResourceEditProps {
     linkMap: Map<number, Link>,
     newWorksheets: Worksheet[],
     newLinks: Link[]
-  ) => void;
+  ) => Promise<void>;
   onCancel: () => void;
 }
 
@@ -51,6 +53,8 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
   const [formErrors, setFormErrors] = useState<FormErrors>(emptyFormErrors());
   const [touched, setTouched] = useState<Touched>(emptyTouched());
   const [isEditingLinks, setIsEditingLinks] = useState<boolean>(false);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [submissionError, setSubmissionError] = useState<string>("");
 
   const resourceWorksheetMap = new Map();
   const resourceLinkMap = new Map();
@@ -214,6 +218,15 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
   }
 
   /**
+   * Checks whether any worksheet has an invalid publication time.
+   */
+  function hasScheduleErrors(): boolean {
+    return [...existingWorksheetMap.values(), ...newWorksheets].some(
+      worksheet => !worksheet.deleted?.includes("worksheet") && Object.keys(getScheduleErrors(worksheet)).length > 0
+    );
+  }
+
+  /**
    * Updates the touched fields when the user unfocuses from the field
    *
    * @param field string containing type of input field
@@ -271,17 +284,25 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
   }, [touched]);
 
   /**
-   * Wrapper for the onSubmit function, validating all fields before submission.
-   *
-   * @param e onSubmit event
+   * Validates all fields and submits the resource.
    */
-  function handleSubmit(e: MouseEvent<HTMLButtonElement>) {
+  async function handleSubmit(e: MouseEvent<HTMLButtonElement>): Promise<void> {
     // set all fields as touched for future validates
     setTouched(allTouched());
 
     // validate all fields
-    if (validate(true)) {
-      onSubmit(e, existingWorksheetMap, existingLinkMap, newWorksheets, newLinks);
+    if (!validate(true) || hasScheduleErrors()) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    setSubmissionError("");
+    try {
+      await onSubmit(e, existingWorksheetMap, existingLinkMap, newWorksheets, newLinks);
+    } catch (error) {
+      setSubmissionError(error instanceof Error ? error.message : "Unable to save this resource. Please try again.");
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
@@ -445,7 +466,35 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
       if (!worksheet.deleted.includes(field)) {
         worksheet.deleted.push(field);
       }
+      if (field === "solutionFile") {
+        worksheet.solutionStartTime = null;
+      }
     });
+  }
+
+  /**
+   * Sets when an existing worksheet or its solution is published.
+   *
+   * @param worksheetId worksheet id
+   * @param field field of the time to change
+   * @param time new time, or null to remove the schedule
+   */
+  function handleExistingWorksheetSchedule(worksheetId: number, field: ScheduleField, time: string | null): void {
+    retrieveAndExecuteWorksheet(worksheetId, worksheet => {
+      worksheet[field] = time;
+    });
+  }
+
+  /**
+   * Sets when a new worksheet or its solution is published.
+   *
+   * @param index index in newWorksheets
+   * @param field field of the time to change
+   * @param time new time, or null to remove the schedule
+   */
+  function handleNewWorksheetSchedule(index: number, field: ScheduleField, time: string | null): void {
+    newWorksheets[index][field] = time;
+    setNewWorksheets([...newWorksheets]);
   }
 
   /**
@@ -571,6 +620,9 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
     // delete field of worksheet reference in map
     const worksheet = newWorksheets[index];
     worksheet[field] = "";
+    if (field === "solutionFile") {
+      worksheet.solutionStartTime = null;
+    }
     // update and render
     setNewWorksheets([...newWorksheets]);
   }
@@ -599,6 +651,7 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
           onChange={handleExistingWorksheetChange}
           onDelete={handleExistingWorksheetDelete}
           onDeleteFile={handleExistingWorksheetDeleteFile}
+          onScheduleChange={handleExistingWorksheetSchedule}
           onBlur={() => handleBlurExistingWorksheet(worksheet.id)}
           formErrorsMap={formErrors.existingWorksheets}
         ></ResourceWorksheetEdit>
@@ -631,6 +684,7 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
         index={index}
         onDelete={handleNewWorksheetDelete}
         onDeleteFile={handleNewWorksheetDeleteFile}
+        onScheduleChange={handleNewWorksheetSchedule}
         onBlur={() => handleBlurNewWorksheet(index)}
         formErrorsMap={formErrors.newWorksheets}
       ></ResourceWorksheetEdit>
@@ -661,7 +715,7 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
   );
 
   return (
-    <Modal closeModal={onCancel} className="resource-edit-modal">
+    <Modal closeModal={isSubmitting ? () => undefined : onCancel} className="resource-edit-modal">
       <div className="resource-edit-container">
         <div id="resource-edit-inner">
           <div className="resource-info-edit">
@@ -784,11 +838,25 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
           </div>
         </div>
         <div className="resource-edit-footer">
-          <button onClick={handleSubmit} className="primary-btn" disabled={!checkValid()}>
-            <CheckCircle className="icon" id="save-icon" /> Save
+          <button
+            onClick={handleSubmit}
+            className="primary-btn"
+            disabled={isSubmitting || !checkValid() || hasScheduleErrors()}
+          >
+            <CheckCircle className="icon" id="save-icon" /> {isSubmitting ? "Saving..." : "Save"}
           </button>
+          {submissionError && (
+            <div className="resource-validation-error" role="alert">
+              {submissionError}
+            </div>
+          )}
           {!(!isEditingLinks && formErrors["existingLinks"].size == 0 && formErrors["newLinks"].size == 0) &&
-            !(isEditingLinks && formErrors["existingWorksheets"].size == 0 && formErrors["newWorksheets"].size == 0) &&
+            !(
+              isEditingLinks &&
+              formErrors["existingWorksheets"].size == 0 &&
+              formErrors["newWorksheets"].size == 0 &&
+              !hasScheduleErrors()
+            ) &&
             tabErrorDisplay}
         </div>
       </div>

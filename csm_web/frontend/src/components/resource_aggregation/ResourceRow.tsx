@@ -12,7 +12,7 @@ interface ResourceRowProps {
     linkMap: Map<number, Link>,
     newWorksheets: Array<Worksheet>,
     newLinks: Array<Link>
-  ) => void;
+  ) => Promise<void>;
   canEdit: boolean;
   onDeleteResource: (resourceId: number) => void;
   addingResource: boolean;
@@ -31,13 +31,18 @@ export const ResourceRow = ({
   cancelOverride
 }: ResourceRowProps): React.ReactElement => {
   const [edit, setEdit] = useState<boolean>(false);
-  const [resource, setResource] = useState<Resource>({} as Resource);
+  const [resource, setResource] = useState<Resource>(initialResource);
 
   // update current resource if initialResource changes
   useEffect(() => {
-    setResource(initialResource);
-    setEdit(false);
-  }, [initialResource]);
+    // getNextResource creates a new object on parent rerenders. Preserve the in-progress
+    // add form while its mutation state changes so failed submissions can be corrected.
+    // Signed file links also change on every background refetch, so preserve in-progress
+    // edits until editing ends.
+    if (!addingResource && !edit) {
+      setResource(initialResource);
+    }
+  }, [addingResource, edit, initialResource]);
 
   useEffect(() => {
     setEdit(addingResource);
@@ -50,7 +55,7 @@ export const ResourceRow = ({
    * @param field - resource field to change
    */
   function handleChange(e: ChangeEvent<HTMLInputElement>, field: string): void {
-    resource[field] = e.target.value;
+    Object.assign(resource, { [field]: e.target.value });
     setResource(resource);
   }
 
@@ -62,15 +67,15 @@ export const ResourceRow = ({
    * @param linkMap - form data object containing link info
    * @param newWorksheets - new worksheets
    */
-  function handleSubmit(
+  async function handleSubmit(
     e: MouseEvent<HTMLButtonElement>,
     fileFormDataMap: Map<number, Worksheet>,
     linkMap: Map<number, Link>,
     newWorksheets: Array<Worksheet>,
     newLinks: Array<Link>
-  ): void {
+  ): Promise<void> {
     e.preventDefault();
-    onUpdateResource(resource, fileFormDataMap, linkMap, newWorksheets, newLinks);
+    await onUpdateResource(resource, fileFormDataMap, linkMap, newWorksheets, newLinks);
     setEdit(false);
   }
 

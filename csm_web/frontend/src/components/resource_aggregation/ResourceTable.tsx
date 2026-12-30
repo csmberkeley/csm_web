@@ -12,11 +12,15 @@ import { Role } from "../../utils/types";
 import { Roles } from "../../utils/user";
 import LoadingSpinner from "../LoadingSpinner";
 import { ResourceRow } from "./ResourceRow";
-import { emptyResource, Link, Resource, Worksheet } from "./ResourceTypes";
+import { emptyResource, getSolutionSchedule, getWorksheetSchedule, Link, Resource, Worksheet } from "./ResourceTypes";
+import { ScheduledWorksheets } from "./ScheduledWorksheets";
 
 import PlusIcon from "../../../static/frontend/img/plus.svg";
 
 import "../../css/resource_aggregation.scss";
+
+/** Longest time to wait before rechecking the schedule; also keeps delays within setTimeout's limit. */
+const MAX_SCHEDULE_CHECK_DELAY_MS = 60 * 60 * 1000;
 
 interface ResourceTableProps {
   courseID: number;
@@ -35,6 +39,8 @@ export const ResourceTable = ({ courseID, roles }: ResourceTableProps): React.Re
   const [canEdit, setCanEdit] = useState<boolean>(false);
   const [viewEdit, setViewEdit] = useState<boolean>(false);
   const [addingResource, setAddingResource] = useState<boolean>(false);
+  // incremented to rerender when a scheduled file is published while the page is open
+  const [scheduleTick, setScheduleTick] = useState<number>(0);
 
   /**
    * Gets resource data for a specific course when courseID changes
@@ -42,6 +48,22 @@ export const ResourceTable = ({ courseID, roles }: ResourceTableProps): React.Re
   useEffect(() => {
     setCanEdit(roles[Role.COORDINATOR].has(courseID));
   }, [courseID, roles]);
+
+  /**
+   * Rerenders at the next publication time, to move the file into the main table.
+   */
+  useEffect(() => {
+    const publishTimes = (resources ?? [])
+      .flatMap(resource => resource.worksheets)
+      .flatMap(worksheet => [getWorksheetSchedule(worksheet), getSolutionSchedule(worksheet)])
+      .flatMap(time => (time ? [time.toMillis()] : []));
+    if (publishTimes.length === 0) {
+      return;
+    }
+    const delay = Math.min(Math.max(Math.min(...publishTimes) - Date.now(), 0) + 1, MAX_SCHEDULE_CHECK_DELAY_MS);
+    const timeout = setTimeout(() => setScheduleTick(tick => tick + 1), delay);
+    return () => clearTimeout(timeout);
+  }, [resources, scheduleTick]);
 
   if (!resourcesLoaded) {
     return <LoadingSpinner className="spinner-centered" />;
@@ -172,15 +194,15 @@ export const ResourceTable = ({ courseID, roles }: ResourceTableProps): React.Re
    * @param newWorksheets list of worksheets to add to resource
    * @param newLinks list of links to add to resource
    */
-  function handleAddResource(
+  async function handleAddResource(
     newResource: Resource,
     fileFormDataMap: Map<number, Worksheet>,
     linkMap: Map<number, Link>,
     newWorksheets: Array<Worksheet>,
     newLinks: Array<Link>
-  ) {
+  ): Promise<void> {
     const resourceFormData = getResourceFormData(newResource, fileFormDataMap, linkMap, newWorksheets, newLinks);
-    createResourceMutation.mutate(resourceFormData);
+    await createResourceMutation.mutateAsync(resourceFormData);
     setAddingResource(false);
   }
 
@@ -194,16 +216,17 @@ export const ResourceTable = ({ courseID, roles }: ResourceTableProps): React.Re
    * @param fileFormDataMap FormData object for any files to add
    * @param linkMap form data object containing link info
    * @param newWorksheets list of worksheets to add to resource
+   * @param newLinks list of links to add to resource
    */
-  function handleUpdateResource(
+  async function handleUpdateResource(
     newResource: Resource,
     fileFormDataMap: Map<number, Worksheet>,
     linkMap: Map<number, Link>,
     newWorksheets: Array<Worksheet>,
     newLinks: Array<Link>
-  ) {
+  ): Promise<void> {
     const resourceFormData = getResourceFormData(newResource, fileFormDataMap, linkMap, newWorksheets, newLinks);
-    updateResourceMutation.mutate(resourceFormData);
+    await updateResourceMutation.mutateAsync(resourceFormData);
   }
 
   /**
@@ -264,6 +287,7 @@ export const ResourceTable = ({ courseID, roles }: ResourceTableProps): React.Re
           </div>
         </div>
       )}
+      {canEdit && <ScheduledWorksheets resources={resources} />}
       <div className="resource-table-container">
         <div className="resource-table">
           <div className="resource-wrapper-header">
@@ -283,9 +307,9 @@ export const ResourceTable = ({ courseID, roles }: ResourceTableProps): React.Re
               cancelOverride={handleCancelAddResource}
             />
           )}
-          {resources.map((resource, index) => (
+          {resources.map(resource => (
             <ResourceRow
-              key={index}
+              key={resource.id}
               initialResource={resource}
               onUpdateResource={handleUpdateResource}
               onDeleteResource={handleDeleteResource}

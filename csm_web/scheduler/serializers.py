@@ -426,11 +426,32 @@ class SectionSerializer(serializers.ModelSerializer):
 class WorksheetSerializer(serializers.ModelSerializer):
     """
     Serializer for Worksheet objects
+
+    Unpublished solutions are left out, unless `show_unpublished` is set in the context.
     """
 
     class Meta:
         model = Worksheet
-        fields = ["id", "name", "resource", "worksheet_file", "solution_file"]
+        fields = [
+            "id",
+            "name",
+            "resource",
+            "worksheet_file",
+            "solution_file",
+            "start_time",
+            "solution_start_time",
+        ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if (
+            not self.context.get("show_unpublished", False)
+            and instance.solution_start_time
+            and instance.solution_start_time > timezone.now()
+        ):
+            data["solution_file"] = None
+            data["solution_start_time"] = None
+        return data
 
 
 class LinkSerializer(serializers.ModelSerializer):
