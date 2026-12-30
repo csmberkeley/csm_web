@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -197,8 +198,16 @@ class BasePermissionModelAdmin(admin.ModelAdmin):
     has_module_permission = has_permission
 
 
+class UserAdminForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance._state.adding:
+            self.fields["email"].required = True
+
+
 @admin.register(User)
 class UserAdmin(BasePermissionModelAdmin):
+    form = UserAdminForm
     fields = (
         "username",
         "email",
