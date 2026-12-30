@@ -430,7 +430,14 @@ class WorksheetSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Worksheet
-        fields = ["id", "name", "resource", "worksheet_file", "solution_file"]
+        fields = [
+            "id",
+            "name",
+            "resource",
+            "worksheet_file",
+            "solution_file",
+            "start_time",
+        ]
 
 
 class LinkSerializer(serializers.ModelSerializer):

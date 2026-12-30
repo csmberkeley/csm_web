@@ -17,6 +17,7 @@ import {
   emptyFormErrors,
   emptyTouched,
   allTouched,
+  isScheduled,
   Resource,
   PublishOptions
 } from "./ResourceTypes";
@@ -822,6 +823,7 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
       </Modal>
       {showPublishModal && (
         <ResourcePublishModal
+          scheduledPublishAt={resource.worksheets.find(isScheduled)?.startTime}
           isSubmitting={isSubmitting}
           onCancel={() => {
             setSubmissionError("");

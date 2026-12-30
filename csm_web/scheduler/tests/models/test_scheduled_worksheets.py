@@ -6,6 +6,7 @@ from django.core.files.storage import InMemoryStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test.client import BOUNDARY, MULTIPART_CONTENT, encode_multipart
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from scheduler.factories import CoordinatorFactory, CourseFactory, UserFactory
 from scheduler.models import Resource, Worksheet
 
@@ -165,9 +166,10 @@ def test_coordinator_can_see_scheduled_worksheet(setup_worksheets, client):
     assert response.status_code == 200, response.content
 
     worksheet = Worksheet.objects.get(resource__course=course)
-    assert [
-        item["id"] for item in visible_worksheets(client, course, coordinator_user, now)
-    ] == [worksheet.pk]
+    visible = visible_worksheets(client, course, coordinator_user, now)
+    assert [item["id"] for item in visible] == [worksheet.pk]
+    # the coordinator's scheduled view needs the publication time
+    assert parse_datetime(visible[0]["start_time"]) == release
     assert visible_worksheets(client, course, viewer, now) == []
 
 

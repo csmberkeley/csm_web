@@ -38,11 +38,12 @@ export const ResourceRow = ({
   useEffect(() => {
     // getNextResource creates a new object on parent rerenders. Preserve the in-progress
     // add form while its mutation state changes so failed submissions can be corrected.
-    if (!addingResource) {
+    // Signed file links also change on every background refetch, so preserve in-progress
+    // edits until editing ends.
+    if (!addingResource && !edit) {
       setResource(initialResource);
-      setEdit(false);
     }
-  }, [addingResource, initialResource]);
+  }, [addingResource, edit, initialResource]);
 
   useEffect(() => {
     setEdit(addingResource);
@@ -55,7 +56,7 @@ export const ResourceRow = ({
    * @param field - resource field to change
    */
   function handleChange(e: ChangeEvent<HTMLInputElement>, field: string): void {
-    resource[field] = e.target.value;
+    Object.assign(resource, { [field]: e.target.value });
     setResource(resource);
   }
 

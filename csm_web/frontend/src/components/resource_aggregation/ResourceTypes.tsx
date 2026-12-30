@@ -1,3 +1,5 @@
+import { DateTime } from "luxon";
+
 export interface Resource {
   id?: number;
   weekNum: number;
@@ -13,7 +15,15 @@ export interface Worksheet {
   name: string;
   worksheetFile: string | File;
   solutionFile: string | File;
+  startTime?: string; // publication time; only present on worksheets from the server
   deleted?: string[];
+}
+
+/**
+ * Whether a worksheet is scheduled to be published in the future.
+ */
+export function isScheduled(worksheet: Worksheet): boolean {
+  return worksheet.startTime !== undefined && DateTime.fromISO(worksheet.startTime) > DateTime.now();
 }
 
 export interface PublishOptions {

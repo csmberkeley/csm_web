@@ -11,6 +11,8 @@ type PublicationMode = "now" | "scheduled";
 interface ResourcePublishModalProps {
   onConfirm: (options: PublishOptions, e: React.MouseEvent<HTMLButtonElement>) => void | Promise<void>;
   onCancel: () => void;
+  /** Existing publication time, if the resource already has scheduled worksheets. */
+  scheduledPublishAt?: string;
   isSubmitting?: boolean;
   submissionError?: string;
 }
@@ -27,11 +29,15 @@ function getInitialScheduledDateTime(): DateTime {
 export const ResourcePublishModal = ({
   onConfirm,
   onCancel,
+  scheduledPublishAt,
   isSubmitting = false,
   submissionError = ""
 }: ResourcePublishModalProps): React.ReactElement => {
-  const initialScheduledDateTime = getInitialScheduledDateTime();
-  const [publicationMode, setPublicationMode] = useState<PublicationMode>("now");
+  // keep the existing schedule by default, so that saving an edit doesn't publish worksheets early
+  const initialScheduledDateTime = scheduledPublishAt
+    ? DateTime.fromISO(scheduledPublishAt, { zone: DEFAULT_TIMEZONE })
+    : getInitialScheduledDateTime();
+  const [publicationMode, setPublicationMode] = useState<PublicationMode>(scheduledPublishAt ? "scheduled" : "now");
   const [scheduledDate, setScheduledDate] = useState<string>(initialScheduledDateTime.toISODate() ?? "");
   const [scheduledTime, setScheduledTime] = useState<string>(initialScheduledDateTime.toFormat("HH:mm"));
 
