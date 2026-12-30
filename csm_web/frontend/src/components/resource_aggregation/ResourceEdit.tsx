@@ -4,7 +4,6 @@ import React, { ChangeEvent, MouseEvent, useState, useEffect } from "react";
 import Modal from "../Modal";
 import { Tooltip } from "../Tooltip";
 import ResourceLinkEdit from "./ResourceLinkEdit";
-import { ResourcePublishModal } from "./ResourcePublishModal";
 import {
   copyWorksheet,
   copyLink,
@@ -17,9 +16,9 @@ import {
   emptyFormErrors,
   emptyTouched,
   allTouched,
-  isScheduled,
   Resource,
-  PublishOptions
+  getScheduleErrors,
+  ScheduleField
 } from "./ResourceTypes";
 import ResourceWorksheetEdit from "./ResourceWorksheetEdit";
 
@@ -35,8 +34,7 @@ interface ResourceEditProps {
     fileFormDataMap: Map<number, Worksheet>,
     linkMap: Map<number, Link>,
     newWorksheets: Worksheet[],
-    newLinks: Link[],
-    publishOptions: PublishOptions
+    newLinks: Link[]
   ) => Promise<void>;
   onCancel: () => void;
 }
@@ -55,7 +53,6 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
   const [formErrors, setFormErrors] = useState<FormErrors>(emptyFormErrors());
   const [touched, setTouched] = useState<Touched>(emptyTouched());
   const [isEditingLinks, setIsEditingLinks] = useState<boolean>(false);
-  const [showPublishModal, setShowPublishModal] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submissionError, setSubmissionError] = useState<string>("");
 
@@ -221,6 +218,15 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
   }
 
   /**
+   * Checks whether any worksheet has an invalid publication time.
+   */
+  function hasScheduleErrors(): boolean {
+    return [...existingWorksheetMap.values(), ...newWorksheets].some(
+      worksheet => !worksheet.deleted?.includes("worksheet") && Object.keys(getScheduleErrors(worksheet)).length > 0
+    );
+  }
+
+  /**
    * Updates the touched fields when the user unfocuses from the field
    *
    * @param field string containing type of input field
@@ -278,29 +284,21 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
   }, [touched]);
 
   /**
-   * Validates all fields and opens the publication options modal.
+   * Validates all fields and submits the resource.
    */
-  function handleSubmit() {
+  async function handleSubmit(e: MouseEvent<HTMLButtonElement>): Promise<void> {
     // set all fields as touched for future validates
     setTouched(allTouched());
 
     // validate all fields
-    if (validate(true)) {
-      setSubmissionError("");
-      setShowPublishModal(true);
+    if (!validate(true) || hasScheduleErrors()) {
+      return;
     }
-  }
 
-  /**
-   * Submits the resource with the selected publication options.
-   */
-  async function handleResourcePost(options: PublishOptions, e: MouseEvent<HTMLButtonElement>): Promise<void> {
     setIsSubmitting(true);
     setSubmissionError("");
-
     try {
-      await onSubmit(e, existingWorksheetMap, existingLinkMap, newWorksheets, newLinks, options);
-      setShowPublishModal(false);
+      await onSubmit(e, existingWorksheetMap, existingLinkMap, newWorksheets, newLinks);
     } catch (error) {
       setSubmissionError(error instanceof Error ? error.message : "Unable to save this resource. Please try again.");
     } finally {
@@ -468,7 +466,35 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
       if (!worksheet.deleted.includes(field)) {
         worksheet.deleted.push(field);
       }
+      if (field === "solutionFile") {
+        worksheet.solutionStartTime = null;
+      }
     });
+  }
+
+  /**
+   * Sets when an existing worksheet or its solution is published.
+   *
+   * @param worksheetId worksheet id
+   * @param field field of the time to change
+   * @param time new time, or null to remove the schedule
+   */
+  function handleExistingWorksheetSchedule(worksheetId: number, field: ScheduleField, time: string | null): void {
+    retrieveAndExecuteWorksheet(worksheetId, worksheet => {
+      worksheet[field] = time;
+    });
+  }
+
+  /**
+   * Sets when a new worksheet or its solution is published.
+   *
+   * @param index index in newWorksheets
+   * @param field field of the time to change
+   * @param time new time, or null to remove the schedule
+   */
+  function handleNewWorksheetSchedule(index: number, field: ScheduleField, time: string | null): void {
+    newWorksheets[index][field] = time;
+    setNewWorksheets([...newWorksheets]);
   }
 
   /**
@@ -594,6 +620,9 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
     // delete field of worksheet reference in map
     const worksheet = newWorksheets[index];
     worksheet[field] = "";
+    if (field === "solutionFile") {
+      worksheet.solutionStartTime = null;
+    }
     // update and render
     setNewWorksheets([...newWorksheets]);
   }
@@ -622,6 +651,7 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
           onChange={handleExistingWorksheetChange}
           onDelete={handleExistingWorksheetDelete}
           onDeleteFile={handleExistingWorksheetDeleteFile}
+          onScheduleChange={handleExistingWorksheetSchedule}
           onBlur={() => handleBlurExistingWorksheet(worksheet.id)}
           formErrorsMap={formErrors.existingWorksheets}
         ></ResourceWorksheetEdit>
@@ -654,6 +684,7 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
         index={index}
         onDelete={handleNewWorksheetDelete}
         onDeleteFile={handleNewWorksheetDeleteFile}
+        onScheduleChange={handleNewWorksheetSchedule}
         onBlur={() => handleBlurNewWorksheet(index)}
         formErrorsMap={formErrors.newWorksheets}
       ></ResourceWorksheetEdit>
@@ -684,156 +715,152 @@ export const ResourceEdit = ({ resource, onChange, onSubmit, onCancel }: Resourc
   );
 
   return (
-    <>
-      <Modal closeModal={onCancel} className="resource-edit-modal">
-        <div className="resource-edit-container">
-          <div id="resource-edit-inner">
-            <div className="resource-info-edit">
-              <label className="form-label resource-edit-head-item">
-                Week Number
-                <input
-                  className="form-input"
-                  type="text"
-                  defaultValue={resource.weekNum}
-                  placeholder="Week Number"
-                  onChange={e => onChange(e, "weekNum")}
-                  onBlur={() => handleBlur("weekNum")}
-                />
-              </label>
-              <div className="resource-validation-error">
-                {formErrors.weekNum && <ExclamationCircle className="icon" />}
-                {formErrors.weekNum}
-              </div>
-            </div>
-            <div className="resource-info-edit">
-              <label className="form-label resource-edit-head-item">
-                Date
-                <input
-                  className="form-date"
-                  type="date"
-                  defaultValue={resource.date}
-                  onChange={e => onChange(e, "date")}
-                  onBlur={() => handleBlur("date")}
-                />
-              </label>
-              <div className="resource-validation-error">
-                {formErrors.date && <ExclamationCircle className="icon" />}
-                {formErrors.date}
-              </div>
-            </div>
-            <div className="resource-info-edit">
-              <label className="form-label resource-edit-head-item">
-                Topics
-                <div className="topics-tooltip-wrapper">
-                  <Tooltip
-                    placement="bottom"
-                    source={
-                      <input
-                        className="form-input"
-                        type="text"
-                        defaultValue={resource.topics}
-                        placeholder="Topics"
-                        onChange={e => onChange(e, "topics")}
-                        onBlur={() => handleBlur("topics")}
-                      />
-                    }
-                  >
-                    Topics should be delimited by semicolons
-                  </Tooltip>
-                </div>
-              </label>
-              <div className="resource-validation-error">
-                {formErrors.topics && <ExclamationCircle className="icon" />}
-                {formErrors.topics}
-              </div>
+    <Modal closeModal={isSubmitting ? () => undefined : onCancel} className="resource-edit-modal">
+      <div className="resource-edit-container">
+        <div id="resource-edit-inner">
+          <div className="resource-info-edit">
+            <label className="form-label resource-edit-head-item">
+              Week Number
+              <input
+                className="form-input"
+                type="text"
+                defaultValue={resource.weekNum}
+                placeholder="Week Number"
+                onChange={e => onChange(e, "weekNum")}
+                onBlur={() => handleBlur("weekNum")}
+              />
+            </label>
+            <div className="resource-validation-error">
+              {formErrors.weekNum && <ExclamationCircle className="icon" />}
+              {formErrors.weekNum}
             </div>
           </div>
-          <div className="tab-list">
-            <button
-              onClick={() => {
-                setIsEditingLinks(false);
-              }}
-              className={`tab ${!isEditingLinks ? "active" : ""}`}
-            >
-              Edit Worksheets
-            </button>
-            <button
-              onClick={() => {
-                setIsEditingLinks(true);
-              }}
-              className={`tab ${isEditingLinks ? "active" : ""}`}
-            >
-              Edit Links
-            </button>
-          </div>
-          <div className="resource-edit-content-wrapper">
-            <div className="resource-edit-content">
-              {!isEditingLinks && (
-                <div className="resource-worksheet-container">
-                  {hasWorksheets && (
-                    <div className="resource-worksheet-head">
-                      <div className="resource-worksheet-head-item">Name</div>
-                      <div className="resource-worksheet-head-item">Worksheet File</div>
-                      <div className="resource-worksheet-head-item">Solution File</div>
-                    </div>
-                  )}
-                  {existingWorksheetDisplay}
-                  {newWorksheetDisplay}
-                  <div className="resource-worksheet-actions-container">
-                    <button onClick={handleAddWorksheet} className="secondary-btn">
-                      <PlusIcon className="icon" />
-                      Add Worksheet
-                    </button>
-                  </div>
-                </div>
-              )}
-              {isEditingLinks && (
-                <div className="resource-worksheet-container">
-                  {hasLinks && (
-                    <div className="resource-link-head">
-                      <div className="resource-worksheet-head-item">Name</div>
-                      <div className="resource-worksheet-head-item">URL</div>
-                    </div>
-                  )}
-                  {existingLinkDisplay}
-                  {newLinkDisplay}
-                  <div className="resource-worksheet-actions-container">
-                    <button onClick={handleAddLink} className="secondary-btn">
-                      <PlusIcon className="icon" />
-                      Add Link
-                    </button>
-                  </div>
-                </div>
-              )}
+          <div className="resource-info-edit">
+            <label className="form-label resource-edit-head-item">
+              Date
+              <input
+                className="form-date"
+                type="date"
+                defaultValue={resource.date}
+                onChange={e => onChange(e, "date")}
+                onBlur={() => handleBlur("date")}
+              />
+            </label>
+            <div className="resource-validation-error">
+              {formErrors.date && <ExclamationCircle className="icon" />}
+              {formErrors.date}
             </div>
           </div>
-          <div className={`resource-edit-footer ${showPublishModal ? "resource-edit-footer-hidden" : ""}`}>
-            <button onClick={handleSubmit} className="primary-btn" disabled={!checkValid()}>
-              <CheckCircle className="icon" id="save-icon" /> Save
-            </button>
-            {!(!isEditingLinks && formErrors["existingLinks"].size == 0 && formErrors["newLinks"].size == 0) &&
-              !(
-                isEditingLinks &&
-                formErrors["existingWorksheets"].size == 0 &&
-                formErrors["newWorksheets"].size == 0
-              ) &&
-              tabErrorDisplay}
+          <div className="resource-info-edit">
+            <label className="form-label resource-edit-head-item">
+              Topics
+              <div className="topics-tooltip-wrapper">
+                <Tooltip
+                  placement="bottom"
+                  source={
+                    <input
+                      className="form-input"
+                      type="text"
+                      defaultValue={resource.topics}
+                      placeholder="Topics"
+                      onChange={e => onChange(e, "topics")}
+                      onBlur={() => handleBlur("topics")}
+                    />
+                  }
+                >
+                  Topics should be delimited by semicolons
+                </Tooltip>
+              </div>
+            </label>
+            <div className="resource-validation-error">
+              {formErrors.topics && <ExclamationCircle className="icon" />}
+              {formErrors.topics}
+            </div>
           </div>
         </div>
-      </Modal>
-      {showPublishModal && (
-        <ResourcePublishModal
-          scheduledPublishAt={resource.worksheets.find(isScheduled)?.startTime}
-          isSubmitting={isSubmitting}
-          onCancel={() => {
-            setSubmissionError("");
-            setShowPublishModal(false);
-          }}
-          onConfirm={handleResourcePost}
-          submissionError={submissionError}
-        />
-      )}
-    </>
+        <div className="tab-list">
+          <button
+            onClick={() => {
+              setIsEditingLinks(false);
+            }}
+            className={`tab ${!isEditingLinks ? "active" : ""}`}
+          >
+            Edit Worksheets
+          </button>
+          <button
+            onClick={() => {
+              setIsEditingLinks(true);
+            }}
+            className={`tab ${isEditingLinks ? "active" : ""}`}
+          >
+            Edit Links
+          </button>
+        </div>
+        <div className="resource-edit-content-wrapper">
+          <div className="resource-edit-content">
+            {!isEditingLinks && (
+              <div className="resource-worksheet-container">
+                {hasWorksheets && (
+                  <div className="resource-worksheet-head">
+                    <div className="resource-worksheet-head-item">Name</div>
+                    <div className="resource-worksheet-head-item">Worksheet File</div>
+                    <div className="resource-worksheet-head-item">Solution File</div>
+                  </div>
+                )}
+                {existingWorksheetDisplay}
+                {newWorksheetDisplay}
+                <div className="resource-worksheet-actions-container">
+                  <button onClick={handleAddWorksheet} className="secondary-btn">
+                    <PlusIcon className="icon" />
+                    Add Worksheet
+                  </button>
+                </div>
+              </div>
+            )}
+            {isEditingLinks && (
+              <div className="resource-worksheet-container">
+                {hasLinks && (
+                  <div className="resource-link-head">
+                    <div className="resource-worksheet-head-item">Name</div>
+                    <div className="resource-worksheet-head-item">URL</div>
+                  </div>
+                )}
+                {existingLinkDisplay}
+                {newLinkDisplay}
+                <div className="resource-worksheet-actions-container">
+                  <button onClick={handleAddLink} className="secondary-btn">
+                    <PlusIcon className="icon" />
+                    Add Link
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="resource-edit-footer">
+          <button
+            onClick={handleSubmit}
+            className="primary-btn"
+            disabled={isSubmitting || !checkValid() || hasScheduleErrors()}
+          >
+            <CheckCircle className="icon" id="save-icon" /> {isSubmitting ? "Saving..." : "Save"}
+          </button>
+          {submissionError && (
+            <div className="resource-validation-error" role="alert">
+              {submissionError}
+            </div>
+          )}
+          {!(!isEditingLinks && formErrors["existingLinks"].size == 0 && formErrors["newLinks"].size == 0) &&
+            !(
+              isEditingLinks &&
+              formErrors["existingWorksheets"].size == 0 &&
+              formErrors["newWorksheets"].size == 0 &&
+              !hasScheduleErrors()
+            ) &&
+            tabErrorDisplay}
+        </div>
+      </div>
+    </Modal>
   );
 };
 

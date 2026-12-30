@@ -1,6 +1,8 @@
+import { DateTime } from "luxon";
 import React from "react";
 
-import { Worksheet } from "./ResourceTypes";
+import { DEFAULT_TIMEZONE } from "../../utils/datetime";
+import { DATETIME_INPUT_FORMAT, getScheduleErrors, ScheduleField, Worksheet } from "./ResourceTypes";
 
 import ExclamationCircle from "../../../static/frontend/img/exclamation-circle.svg";
 import Trash from "../../../static/frontend/img/trash-alt.svg";
@@ -45,6 +47,113 @@ const ResourceFileField = ({ worksheet, fileType, onChange, onDelete }: Resource
   );
 };
 
+/**
+ * The next quarter hour, used as the initial time when scheduling a file.
+ */
+function getNextQuarterHour(): string {
+  const now = DateTime.now().setZone(DEFAULT_TIMEZONE).startOf("minute");
+  return now.plus({ minutes: 15 - (now.minute % 15) }).toFormat(DATETIME_INPUT_FORMAT);
+}
+
+type PublishOption = "now" | "later" | "solutionLater" | "separate";
+
+function getPublishOption({ startTime, solutionStartTime }: Worksheet): PublishOption {
+  if (startTime !== null) {
+    return solutionStartTime !== null ? "separate" : "later";
+  }
+  return solutionStartTime !== null ? "solutionLater" : "now";
+}
+
+interface ResourceScheduleTimeProps {
+  label: string;
+  time: string;
+  error?: string;
+  onChange: (time: string) => void;
+}
+
+/**
+ * Helper component for the date and time that a file is published.
+ */
+const ResourceScheduleTime = ({ label, time, error, onChange }: ResourceScheduleTimeProps) => (
+  <div>
+    <label>
+      {label} (Pacific Time)
+      <input
+        className="form-input resource-schedule-input"
+        type="datetime-local"
+        value={time}
+        onChange={e => onChange(e.target.value)}
+      />
+    </label>
+    {error && (
+      <div className="resource-validation-error" role="alert">
+        <ExclamationCircle className="icon" />
+        {error}
+      </div>
+    )}
+  </div>
+);
+
+interface ResourceScheduleProps {
+  worksheet: Worksheet;
+  hasSolution: boolean;
+  onChange: (field: ScheduleField, time: string | null) => void;
+}
+
+/**
+ * Helper component for choosing when a worksheet and its solution are published.
+ */
+const ResourceSchedule = ({ worksheet, hasSolution, onChange }: ResourceScheduleProps) => {
+  const { startTime, solutionStartTime } = worksheet;
+  const errors = getScheduleErrors(worksheet);
+
+  function handleOptionChange(option: PublishOption) {
+    // keep times that were already entered
+    const newStartTime = startTime || (option === "later" && solutionStartTime) || getNextQuarterHour();
+    const newSolutionTime = solutionStartTime || (option === "separate" ? newStartTime : startTime || newStartTime);
+    onChange("startTime", option === "later" || option === "separate" ? newStartTime : null);
+    onChange("solutionStartTime", option === "solutionLater" || option === "separate" ? newSolutionTime : null);
+  }
+
+  return (
+    <div className="resource-schedule">
+      <label>
+        Publish
+        <select
+          className="form-select resource-schedule-input"
+          value={getPublishOption(worksheet)}
+          onChange={e => handleOptionChange(e.target.value as PublishOption)}
+        >
+          <option value="now">Now</option>
+          <option value="later">Later</option>
+          {hasSolution && (
+            <>
+              <option value="solutionLater">Worksheet now, solution later</option>
+              <option value="separate">Worksheet and solution at different times</option>
+            </>
+          )}
+        </select>
+      </label>
+      {startTime !== null && (
+        <ResourceScheduleTime
+          label={solutionStartTime !== null ? "Worksheet" : "Date and time"}
+          time={startTime}
+          error={errors.startTime}
+          onChange={time => onChange("startTime", time)}
+        />
+      )}
+      {solutionStartTime !== null && (
+        <ResourceScheduleTime
+          label="Solution"
+          time={solutionStartTime}
+          error={errors.solutionStartTime}
+          onChange={time => onChange("solutionStartTime", time)}
+        />
+      )}
+    </div>
+  );
+};
+
 interface ResourceWorksheetEditProps {
   worksheet: Worksheet;
   onChange: (
@@ -55,6 +164,7 @@ interface ResourceWorksheetEditProps {
   ) => void;
   onDelete: (worksheetId: number) => void;
   onDeleteFile: (worksheetId: number, field: "worksheetFile" | "solutionFile") => void;
+  onScheduleChange: (worksheetId: number, field: ScheduleField, time: string | null) => void;
   onBlur: () => void;
   formErrorsMap: Map<number, string>;
   index: number;
@@ -65,11 +175,13 @@ const ResourceWorksheetEdit = ({
   onChange,
   onDelete,
   onDeleteFile,
+  onScheduleChange,
   onBlur,
   formErrorsMap,
   index
 }: ResourceWorksheetEditProps): React.ReactElement => {
   const currentId = index == undefined ? worksheet.id : index;
+  const hasSolution = Boolean(worksheet.solutionFile) && !worksheet.deleted?.includes("solutionFile");
   return (
     <div className="resource-worksheet">
       <div className="resource-worksheet-edit-item">
@@ -101,6 +213,11 @@ const ResourceWorksheetEdit = ({
       <button onClick={() => onDelete(currentId)} className="delete-worksheet">
         <Trash className="icon" />
       </button>
+      <ResourceSchedule
+        worksheet={worksheet}
+        hasSolution={hasSolution}
+        onChange={(field, time) => onScheduleChange(currentId, field, time)}
+      />
     </div>
   );
 };

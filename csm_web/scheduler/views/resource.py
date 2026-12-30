@@ -25,6 +25,26 @@ def parse_optional_datetime(value):
     return timezone.make_aware(parsed) if timezone.is_naive(parsed) else parsed
 
 
+def parse_schedule(worksheet, now):
+    """
+    Parse the times sent for a worksheet into a mapping from model fields to datetimes.
+    Times that were not sent are left out, so that they stay unchanged.
+    """
+    schedule = {}
+    for key, field in (
+        ("startTime", "start_time"),
+        ("solutionStartTime", "solution_start_time"),
+        ("endTime", "end_time"),
+    ):
+        if key in worksheet:
+            schedule[field] = parse_optional_datetime(worksheet[key])
+
+    end_time = schedule.get("end_time")
+    if end_time and end_time <= (schedule.get("start_time") or now):
+        raise ValueError("The end time must be after the publication time.")
+    return schedule
+
+
 class ResourceViewSet(viewsets.GenericViewSet, APIView):
     serializer_class = ResourceSerializer
     parser_classes = [FormParser, NestedJSONParser, NestedMultiPartParser]
@@ -70,14 +90,12 @@ class ResourceViewSet(viewsets.GenericViewSet, APIView):
             link_obj.save()
         return None
 
-    def _update_worksheets(
-        self, resource, resource_obj, request, release_time, end_time
-    ):
+    def _update_worksheets(self, resource, resource_obj, request, schedules, now):
         if "worksheets" not in resource:
             return None
 
         # has edited worksheets
-        for worksheet in resource["worksheets"]:
+        for worksheet, schedule in zip(resource["worksheets"], schedules):
             if worksheet["id"] is not None:
                 # worksheet exists
                 worksheet_obj = Worksheet.objects.get(pk=worksheet["id"])
@@ -91,16 +109,12 @@ class ResourceViewSet(viewsets.GenericViewSet, APIView):
                                 "Worksheet was unable to be deleted: "
                                 f"{request.data}; {worksheet_obj}"
                             )
-                    else:
-                        if (
-                            "worksheetFile" in to_delete
-                            and worksheet_obj.worksheet_file
-                        ):
-                            worksheet_obj.worksheet_file.delete()
-                        if "solutionFile" in to_delete and worksheet_obj.solution_file:
-                            worksheet_obj.solution_file.delete()
-                    # continue with loop; do not parse other attributes
-                    continue
+                        # continue with loop; do not parse other attributes
+                        continue
+                    if "worksheetFile" in to_delete and worksheet_obj.worksheet_file:
+                        worksheet_obj.worksheet_file.delete()
+                    if "solutionFile" in to_delete and worksheet_obj.solution_file:
+                        worksheet_obj.solution_file.delete()
             else:
                 # create new worksheet
                 worksheet_obj = Worksheet(resource=resource_obj)
@@ -111,11 +125,15 @@ class ResourceViewSet(viewsets.GenericViewSet, APIView):
             if not isinstance(worksheet["solutionFile"], str):
                 worksheet_obj.solution_file = worksheet["solutionFile"]
 
-            # New and not-yet-released worksheets take the dialog's time.
-            # Already-released worksheets keep theirs, so a later save can't hide them.
-            if worksheet_obj.pk is None or worksheet_obj.start_time > timezone.now():
-                worksheet_obj.start_time = release_time
-                worksheet_obj.end_time = end_time
+            # An empty start time means the worksheet should be published now;
+            # already published worksheets keep their original time.
+            if "start_time" in schedule and schedule["start_time"] is None:
+                if worksheet_obj.pk is None or worksheet_obj.start_time > now:
+                    schedule["start_time"] = now
+                else:
+                    del schedule["start_time"]
+            for field, value in schedule.items():
+                setattr(worksheet_obj, field, value)
 
             try:  # validate
                 worksheet_obj.full_clean()
@@ -137,7 +155,11 @@ class ResourceViewSet(viewsets.GenericViewSet, APIView):
         topics - topics, delimited by a semicolon
         links - list of objects for individual links (name and url)
         worksheets - list of objects describing individual worksheets,
-            with name and worksheet, solution files
+            with name and worksheet, solution files, and optionally:
+            startTime - when to publish the worksheet; empty to publish now
+            solutionStartTime - when to publish the solution;
+                empty to publish it with the worksheet
+            endTime - when to hide the worksheet again; empty to never hide it
         """
         course = Course.objects.get(pk=pk)
         resources = Resource.objects.filter(course=pk)
@@ -147,11 +169,10 @@ class ResourceViewSet(viewsets.GenericViewSet, APIView):
                 request.user
             )
 
+            now = timezone.now()
             if is_coordinator:
                 visible_worksheets = Worksheet.objects.all()
             else:
-                now = timezone.now()
-
                 visible_worksheets = Worksheet.objects.filter(
                     models.Q(start_time__lte=now),
                     models.Q(end_time__isnull=True) | models.Q(end_time__gt=now),
@@ -163,6 +184,7 @@ class ResourceViewSet(viewsets.GenericViewSet, APIView):
                         models.Prefetch("worksheet_set", queryset=visible_worksheets)
                     ),
                     many=True,
+                    context={"show_unpublished": is_coordinator},
                 ).data
             )
             response["Cache-Control"] = "private, no-store"
@@ -173,22 +195,16 @@ class ResourceViewSet(viewsets.GenericViewSet, APIView):
             self._require_coordinator(course, request)
 
             resource = request.data
+            now = timezone.now()
+            # check all times before saving anything
             try:
-                publish_at = parse_optional_datetime(resource.get("publishAt"))
-                unpublish_at = parse_optional_datetime(resource.get("unpublishAt"))
+                schedules = [
+                    parse_schedule(worksheet, now)
+                    for worksheet in resource.get("worksheets", [])
+                ]
             except ValueError as e:
                 return JsonResponse(
-                    {"publishAt": [str(e)]}, status=status.HTTP_400_BAD_REQUEST
-                )
-            release_time = publish_at or timezone.now()  # "Post now" arrives blank
-            if unpublish_at and unpublish_at <= release_time:
-                return JsonResponse(
-                    {
-                        "unpublishAt": [
-                            "The end time must be after the publication time."
-                        ]
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
+                    {"schedule": [str(e)]}, status=status.HTTP_400_BAD_REQUEST
                 )
             # query by resource id, update resource with new info
             resource_query = None
@@ -226,7 +242,7 @@ class ResourceViewSet(viewsets.GenericViewSet, APIView):
                 return link_error
 
             worksheet_error = self._update_worksheets(
-                resource, resource_obj, request, release_time, unpublish_at
+                resource, resource_obj, request, schedules, now
             )
             if worksheet_error is not None:
                 return worksheet_error

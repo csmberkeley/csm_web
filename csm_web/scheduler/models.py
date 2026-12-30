@@ -520,8 +520,11 @@ class Worksheet(ValidatingModel):
     name = models.CharField(max_length=100)
     worksheet_file = models.FileField(blank=True, upload_to=worksheet_path)
     solution_file = models.FileField(blank=True, upload_to=worksheet_path)
-    solution_url = models.TextField(blank=True, max_length=1024)
+    # when the worksheet is published to students
     start_time = models.DateTimeField(default=timezone.now)
+    # when the solution is published; if empty, it is published with the worksheet
+    solution_start_time = models.DateTimeField(null=True, blank=True)
+    # when the worksheet is hidden from students again; if empty, it stays published
     end_time = models.DateTimeField(null=True, blank=True)
 
     def clean(self):

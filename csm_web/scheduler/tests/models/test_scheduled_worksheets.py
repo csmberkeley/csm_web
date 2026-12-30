@@ -37,17 +37,18 @@ def resource_url(course):
     return f"/api/resources/{course.pk}/resources/"
 
 
-def upload_data(now, publish_at="", unpublish_at=""):
+def upload_data(now, publish_at="", unpublish_at="", solution_publish_at=""):
     """Use the same nested multipart keys as ResourceTable.tsx."""
     return {
         "weekNum": "1",
         "date": now.date().isoformat(),
         "topics": "Test scheduled worksheets",
-        "publishAt": publish_at,
-        "unpublishAt": unpublish_at,
         "worksheets[0][id]": "null",
         "worksheets[0][resource]": "null",
         "worksheets[0][name]": "Worksheet 1",
+        "worksheets[0][startTime]": publish_at,
+        "worksheets[0][solutionStartTime]": solution_publish_at,
+        "worksheets[0][endTime]": unpublish_at,
         "worksheets[0][worksheetFile]": SimpleUploadedFile(
             "worksheet.pdf", b"%PDF-1.4\nTest worksheet\n", "application/pdf"
         ),
@@ -57,13 +58,11 @@ def upload_data(now, publish_at="", unpublish_at=""):
     }
 
 
-def upload_worksheet(client, course, user, now, publish_at="", unpublish_at=""):
+def upload_worksheet(client, course, user, now, *times):
     """Simulates worksheet upload"""
     client.force_login(user)
     with patch("django.utils.timezone.now", return_value=now):
-        return client.post(
-            resource_url(course), data=upload_data(now, publish_at, unpublish_at)
-        )
+        return client.post(resource_url(course), data=upload_data(now, *times))
 
 
 def visible_worksheets(client, course, user, when):
@@ -77,7 +76,7 @@ def visible_worksheets(client, course, user, when):
     ]
 
 
-def update_schedule(client, course, coordinator_user, worksheet, now, release):
+def update_worksheet(client, course, coordinator_user, worksheet, now, **fields):
     """Send the same multipart PUT format used by the resource editor."""
     resource = worksheet.resource
     data = {
@@ -85,12 +84,14 @@ def update_schedule(client, course, coordinator_user, worksheet, now, release):
         "weekNum": str(resource.week_num),
         "date": resource.date.isoformat(),
         "topics": resource.topics,
-        "publishAt": release.isoformat(),
         "worksheets[0][id]": str(worksheet.pk),
         "worksheets[0][resource]": str(resource.pk),
         "worksheets[0][name]": worksheet.name,
         "worksheets[0][worksheetFile]": worksheet.worksheet_file.url,
-        "worksheets[0][solutionFile]": worksheet.solution_file.url,
+        "worksheets[0][solutionFile]": (
+            worksheet.solution_file.url if worksheet.solution_file else "null"
+        ),
+        **{f"worksheets[0][{key}]": value for key, value in fields.items()},
     }
     client.force_login(coordinator_user)
     with patch("django.utils.timezone.now", return_value=now):
@@ -210,7 +211,7 @@ def test_invalid_publication_time_rejected_before_save(setup_worksheets, client)
         client, course, coordinator_user, timezone.now(), "not-a-date"
     )
     assert response.status_code == 400, response.content
-    assert "publishAt" in response.json()
+    assert "schedule" in response.json()
     assert not Resource.objects.filter(course=course).exists()
     assert not Worksheet.objects.filter(resource__course=course).exists()
 
@@ -233,7 +234,7 @@ def test_end_time_before_release_rejected_before_save(setup_worksheets, client):
         now.isoformat(),
     )
     assert response.status_code == 400, response.content
-    assert "unpublishAt" in response.json()
+    assert "schedule" in response.json()
     assert not Resource.objects.filter(course=course).exists()
 
 
@@ -270,8 +271,13 @@ def test_update_can_reschedule_unreleased_worksheet(setup_worksheets, client):
     worksheet = Worksheet.objects.get(resource__course=course)
 
     new_release = release + timedelta(hours=2)
-    response = update_schedule(
-        client, course, coordinator_user, worksheet, now, new_release
+    response = update_worksheet(
+        client,
+        course,
+        coordinator_user,
+        worksheet,
+        now,
+        startTime=new_release.isoformat(),
     )
     assert response.status_code == 200, response.content
     worksheet.refresh_from_db()
@@ -284,7 +290,7 @@ def test_update_can_reschedule_unreleased_worksheet(setup_worksheets, client):
 def test_update_preserves_already_published_worksheet(setup_worksheets, client):
     """
     Given a worksheet that has already been published,
-    When a coordinator saves the resource with a future publication time,
+    When a coordinator saves the resource without scheduling the worksheet,
     Then the existing worksheet keeps its original time and remains visible.
     """
     coordinator_user, viewer, course = setup_worksheets
@@ -294,8 +300,8 @@ def test_update_preserves_already_published_worksheet(setup_worksheets, client):
     worksheet = Worksheet.objects.get(resource__course=course)
 
     later = now + timedelta(minutes=1)
-    response = update_schedule(
-        client, course, coordinator_user, worksheet, later, later + timedelta(hours=1)
+    response = update_worksheet(
+        client, course, coordinator_user, worksheet, later, startTime="null"
     )
     assert response.status_code == 200, response.content
     worksheet.refresh_from_db()
@@ -303,3 +309,178 @@ def test_update_preserves_already_published_worksheet(setup_worksheets, client):
     assert [
         item["id"] for item in visible_worksheets(client, course, viewer, later)
     ] == [worksheet.pk]
+
+
+@pytest.mark.django_db
+def test_removing_schedule_publishes_worksheet(setup_worksheets, client):
+    """
+    Given a worksheet that has not been published,
+    When a coordinator removes its schedule,
+    Then the worksheet is published immediately.
+    """
+    coordinator_user, viewer, course = setup_worksheets
+    now = timezone.now()
+    release = now + timedelta(hours=1)
+    upload_worksheet(client, course, coordinator_user, now, release.isoformat())
+    worksheet = Worksheet.objects.get(resource__course=course)
+
+    response = update_worksheet(
+        client, course, coordinator_user, worksheet, now, startTime="null"
+    )
+    assert response.status_code == 200, response.content
+    assert len(visible_worksheets(client, course, viewer, now)) == 1
+
+
+@pytest.mark.django_db
+def test_times_that_are_not_sent_stay_unchanged(setup_worksheets, client):
+    """
+    Given a scheduled worksheet and solution,
+    When a coordinator saves the resource without sending any times,
+    Then the schedule does not change.
+    """
+    coordinator_user, _, course = setup_worksheets
+    now = timezone.now()
+    release = now + timedelta(hours=1)
+    solution_release = now + timedelta(hours=2)
+    upload_worksheet(
+        client,
+        course,
+        coordinator_user,
+        now,
+        release.isoformat(),
+        "",
+        solution_release.isoformat(),
+    )
+    worksheet = Worksheet.objects.get(resource__course=course)
+
+    response = update_worksheet(client, course, coordinator_user, worksheet, now)
+    assert response.status_code == 200, response.content
+    worksheet.refresh_from_db()
+    assert worksheet.start_time == release
+    assert worksheet.solution_start_time == solution_release
+
+
+@pytest.mark.django_db
+def test_solution_hidden_until_its_own_release(setup_worksheets, client):
+    """
+    Given a published worksheet with a solution scheduled for later,
+    When a non-coordinator requests resources,
+    Then the worksheet is returned without the solution or its time until then.
+    """
+    coordinator_user, viewer, course = setup_worksheets
+    now = timezone.now()
+    release = now + timedelta(hours=1)
+    response = upload_worksheet(
+        client, course, coordinator_user, now, "", "", release.isoformat()
+    )
+    assert response.status_code == 200, response.content
+
+    before = release - timedelta(seconds=1)
+    (hidden,) = visible_worksheets(client, course, viewer, before)
+    assert hidden["worksheet_file"]
+    assert hidden["solution_file"] is None
+    assert hidden["solution_start_time"] is None
+
+    (preview,) = visible_worksheets(client, course, coordinator_user, before)
+    assert preview["solution_file"]
+    assert parse_datetime(preview["solution_start_time"]) == release
+
+    (visible,) = visible_worksheets(client, course, viewer, release)
+    assert visible["solution_file"]
+
+
+@pytest.mark.django_db
+def test_solution_can_be_scheduled_after_worksheet_is_published(
+    setup_worksheets, client
+):
+    """
+    Given a published worksheet without a solution,
+    When a coordinator adds a solution scheduled for later,
+    Then the worksheet stays published and the solution is hidden until then.
+    """
+    coordinator_user, viewer, course = setup_worksheets
+    now = timezone.now()
+    upload_worksheet(client, course, coordinator_user, now)
+    worksheet = Worksheet.objects.get(resource__course=course)
+    worksheet.solution_file.delete()
+
+    later = now + timedelta(minutes=1)
+    release = now + timedelta(hours=1)
+    response = update_worksheet(
+        client,
+        course,
+        coordinator_user,
+        worksheet,
+        later,
+        startTime="null",
+        solutionStartTime=release.isoformat(),
+        solutionFile=SimpleUploadedFile("solution.pdf", b"New solution"),
+    )
+    assert response.status_code == 200, response.content
+    (hidden,) = visible_worksheets(client, course, viewer, later)
+    assert hidden["worksheet_file"]
+    assert hidden["solution_file"] is None
+    (visible,) = visible_worksheets(client, course, viewer, release)
+    assert visible["solution_file"]
+
+
+@pytest.mark.django_db
+def test_solution_is_published_with_worksheet_by_default(setup_worksheets, client):
+    """
+    Given a scheduled worksheet whose solution has no time of its own,
+    When the worksheet is published,
+    Then the solution is published with it.
+    """
+    coordinator_user, viewer, course = setup_worksheets
+    now = timezone.now()
+    release = now + timedelta(hours=1)
+    upload_worksheet(client, course, coordinator_user, now, release.isoformat())
+    assert visible_worksheets(client, course, viewer, now) == []
+    (visible,) = visible_worksheets(client, course, viewer, release)
+    assert visible["solution_file"]
+
+
+@pytest.mark.django_db
+def test_deleting_solution_file_still_saves_schedule(setup_worksheets, client):
+    """
+    Given a scheduled worksheet,
+    When a coordinator deletes its solution and changes its time in one save,
+    Then both changes are saved.
+    """
+    coordinator_user, _, course = setup_worksheets
+    now = timezone.now()
+    release = now + timedelta(hours=1)
+    upload_worksheet(client, course, coordinator_user, now, release.isoformat())
+    worksheet = Worksheet.objects.get(resource__course=course)
+
+    new_release = release + timedelta(hours=1)
+    response = update_worksheet(
+        client,
+        course,
+        coordinator_user,
+        worksheet,
+        now,
+        startTime=new_release.isoformat(),
+        **{"deleted][0": "solutionFile"},
+    )
+    assert response.status_code == 200, response.content
+    worksheet.refresh_from_db()
+    assert not worksheet.solution_file
+    assert worksheet.worksheet_file
+    assert worksheet.start_time == new_release
+
+
+@pytest.mark.django_db
+def test_times_without_timezone_are_pacific(setup_worksheets, client):
+    """
+    Given a time from a datetime input, which has no timezone,
+    When a worksheet is uploaded,
+    Then the time is read as Pacific Time.
+    """
+    coordinator_user, _, course = setup_worksheets
+    response = upload_worksheet(
+        client, course, coordinator_user, timezone.now(), "2099-01-15T12:00"
+    )
+    assert response.status_code == 200, response.content
+    worksheet = Worksheet.objects.get(resource__course=course)
+    assert worksheet.start_time == parse_datetime("2099-01-15T20:00:00Z")

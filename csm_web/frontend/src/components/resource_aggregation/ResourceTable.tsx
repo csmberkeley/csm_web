@@ -12,7 +12,7 @@ import { Role } from "../../utils/types";
 import { Roles } from "../../utils/user";
 import LoadingSpinner from "../LoadingSpinner";
 import { ResourceRow } from "./ResourceRow";
-import { emptyResource, isScheduled, Link, PublishOptions, Resource, Worksheet } from "./ResourceTypes";
+import { emptyResource, getSolutionSchedule, getWorksheetSchedule, Link, Resource, Worksheet } from "./ResourceTypes";
 import { ScheduledWorksheets } from "./ScheduledWorksheets";
 
 import PlusIcon from "../../../static/frontend/img/plus.svg";
@@ -39,7 +39,7 @@ export const ResourceTable = ({ courseID, roles }: ResourceTableProps): React.Re
   const [canEdit, setCanEdit] = useState<boolean>(false);
   const [viewEdit, setViewEdit] = useState<boolean>(false);
   const [addingResource, setAddingResource] = useState<boolean>(false);
-  // incremented to rerender when a scheduled worksheet is published while the page is open
+  // incremented to rerender when a scheduled file is published while the page is open
   const [scheduleTick, setScheduleTick] = useState<number>(0);
 
   /**
@@ -50,13 +50,13 @@ export const ResourceTable = ({ courseID, roles }: ResourceTableProps): React.Re
   }, [courseID, roles]);
 
   /**
-   * Rerenders at the next publication time, to move the worksheet into the main table.
+   * Rerenders at the next publication time, to move the file into the main table.
    */
   useEffect(() => {
     const publishTimes = (resources ?? [])
       .flatMap(resource => resource.worksheets)
-      .filter(isScheduled)
-      .map(worksheet => DateTime.fromISO(worksheet.startTime!).toMillis());
+      .flatMap(worksheet => [getWorksheetSchedule(worksheet), getSolutionSchedule(worksheet)])
+      .flatMap(time => (time ? [time.toMillis()] : []));
     if (publishTimes.length === 0) {
       return;
     }
@@ -88,7 +88,6 @@ export const ResourceTable = ({ courseID, roles }: ResourceTableProps): React.Re
    * @param linkMap - form data object containing link info
    * @param newWorksheets - list of new worksheets to add
    * @param newLinks - list of new links to add
-   * @param publishOptions - selected publication time
    * @returns
    */
   function getResourceFormData(
@@ -96,8 +95,7 @@ export const ResourceTable = ({ courseID, roles }: ResourceTableProps): React.Re
     fileFormDataMap: Map<number, Worksheet>,
     linkMap: Map<number, Link>,
     newWorksheets: Array<Worksheet>,
-    newLinks: Array<Link>,
-    publishOptions: PublishOptions
+    newLinks: Array<Link>
   ) {
     const resourceFormData = new FormData();
     for (const [key, value] of Object.entries(newResource)) {
@@ -105,7 +103,6 @@ export const ResourceTable = ({ courseID, roles }: ResourceTableProps): React.Re
         resourceFormData.set(key, value);
       }
     }
-    resourceFormData.set("publishAt", publishOptions.publishAt ?? "");
     let idx = 0; // cumulative index in worksheet array
     for (const worksheet of fileFormDataMap.values()) {
       for (const [key, value] of Object.entries(worksheet)) {
@@ -196,24 +193,15 @@ export const ResourceTable = ({ courseID, roles }: ResourceTableProps): React.Re
    * @param linkMap form data object containing link info
    * @param newWorksheets list of worksheets to add to resource
    * @param newLinks list of links to add to resource
-   * @param publishOptions selected publication time
    */
   async function handleAddResource(
     newResource: Resource,
     fileFormDataMap: Map<number, Worksheet>,
     linkMap: Map<number, Link>,
     newWorksheets: Array<Worksheet>,
-    newLinks: Array<Link>,
-    publishOptions: PublishOptions
+    newLinks: Array<Link>
   ): Promise<void> {
-    const resourceFormData = getResourceFormData(
-      newResource,
-      fileFormDataMap,
-      linkMap,
-      newWorksheets,
-      newLinks,
-      publishOptions
-    );
+    const resourceFormData = getResourceFormData(newResource, fileFormDataMap, linkMap, newWorksheets, newLinks);
     await createResourceMutation.mutateAsync(resourceFormData);
     setAddingResource(false);
   }
@@ -229,24 +217,15 @@ export const ResourceTable = ({ courseID, roles }: ResourceTableProps): React.Re
    * @param linkMap form data object containing link info
    * @param newWorksheets list of worksheets to add to resource
    * @param newLinks list of links to add to resource
-   * @param publishOptions selected publication time
    */
   async function handleUpdateResource(
     newResource: Resource,
     fileFormDataMap: Map<number, Worksheet>,
     linkMap: Map<number, Link>,
     newWorksheets: Array<Worksheet>,
-    newLinks: Array<Link>,
-    publishOptions: PublishOptions
+    newLinks: Array<Link>
   ): Promise<void> {
-    const resourceFormData = getResourceFormData(
-      newResource,
-      fileFormDataMap,
-      linkMap,
-      newWorksheets,
-      newLinks,
-      publishOptions
-    );
+    const resourceFormData = getResourceFormData(newResource, fileFormDataMap, linkMap, newWorksheets, newLinks);
     await updateResourceMutation.mutateAsync(resourceFormData);
   }
 

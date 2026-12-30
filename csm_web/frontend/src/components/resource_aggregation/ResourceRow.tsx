@@ -2,7 +2,7 @@ import React, { useState, useEffect, ChangeEvent, MouseEvent } from "react";
 
 import { ResourceEdit } from "./ResourceEdit";
 import ResourceRowRender from "./ResourceRowRender";
-import { Link, PublishOptions, Resource, Worksheet } from "./ResourceTypes";
+import { Link, Resource, Worksheet } from "./ResourceTypes";
 
 interface ResourceRowProps {
   initialResource: Resource;
@@ -11,8 +11,7 @@ interface ResourceRowProps {
     fileFormDataMap: Map<number, Worksheet>,
     linkMap: Map<number, Link>,
     newWorksheets: Array<Worksheet>,
-    newLinks: Array<Link>,
-    publishOptions: PublishOptions
+    newLinks: Array<Link>
   ) => Promise<void>;
   canEdit: boolean;
   onDeleteResource: (resourceId: number) => void;
@@ -73,11 +72,10 @@ export const ResourceRow = ({
     fileFormDataMap: Map<number, Worksheet>,
     linkMap: Map<number, Link>,
     newWorksheets: Array<Worksheet>,
-    newLinks: Array<Link>,
-    publishOptions: PublishOptions
+    newLinks: Array<Link>
   ): Promise<void> {
     e.preventDefault();
-    await onUpdateResource(resource, fileFormDataMap, linkMap, newWorksheets, newLinks, publishOptions);
+    await onUpdateResource(resource, fileFormDataMap, linkMap, newWorksheets, newLinks);
     setEdit(false);
   }
 

@@ -3,7 +3,7 @@ import React, { useState } from "react";
 
 import { DEFAULT_TIMEZONE, formatDate } from "../../utils/datetime";
 import Modal from "../Modal";
-import { isScheduled, Resource } from "./ResourceTypes";
+import { getSolutionSchedule, getWorksheetSchedule, Resource } from "./ResourceTypes";
 
 import Pencil from "../../../static/frontend/img/pencil.svg";
 import Trash from "../../../static/frontend/img/trash-alt.svg";
@@ -69,8 +69,8 @@ const ResourceRowRender = ({ resource, canEdit, onSetEdit, onDelete }: ResourceR
         <div className="resource-worksheet-files-container">
           {resource.worksheets &&
             resource.worksheets
-              // scheduled worksheets are listed separately, in ScheduledWorksheets
-              .filter(worksheet => !isScheduled(worksheet))
+              // scheduled files are listed separately, in ScheduledWorksheets
+              .filter(worksheet => !getWorksheetSchedule(worksheet))
               .map(worksheet => (
                 <div key={worksheet.id} className="resource-worksheet">
                   <div className="resource-worksheet-file">
@@ -78,7 +78,7 @@ const ResourceRowRender = ({ resource, canEdit, onSetEdit, onDelete }: ResourceR
                       {worksheet.name}
                     </a>
                   </div>
-                  {worksheet.solutionFile && (
+                  {worksheet.solutionFile && !getSolutionSchedule(worksheet) && (
                     <div className="resource-solution">
                       <a href={worksheet.solutionFile as string} target="_blank" rel="noreferrer">
                         Solutions
