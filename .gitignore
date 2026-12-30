@@ -214,12 +214,18 @@ typings/
 .fusebox/
 
 ### Misc ###
+# IntelliJ settings
+.idea/
+
 # Vim swp files
 .*.sw?
 
 # VSCode settings
 .vscode
 .code-workspace
+
+# IntelliJ / PyCharm settings
+/.idea/
 
 # NPM Built
 main.js
