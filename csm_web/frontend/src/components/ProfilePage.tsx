@@ -175,8 +175,8 @@ const ProfilePage = (): React.ReactElement => {
   const unsavedPhotoHint = pendingPhoto
     ? "New photo, not saved yet"
     : photoRemoved
-    ? "Photo will be removed when you save"
-    : "";
+      ? "Photo will be removed when you save"
+      : "";
 
   const initials = name
     .split(/\s+/)

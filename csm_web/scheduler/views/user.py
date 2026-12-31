@@ -1,8 +1,10 @@
 import struct
+from functools import wraps
 from io import BytesIO
 
 from django.core.files.base import ContentFile
 from django.db import transaction
+from django.http import JsonResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
 from rest_framework import status
 from rest_framework.decorators import api_view, parser_classes
@@ -15,6 +17,9 @@ from ..models import Coordinator, User, delete_stored_photo
 from .utils import viewset_with
 
 PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024
+# an upload request is slightly larger than its photo, since it also has form headers
+PROFILE_PHOTO_MAX_REQUEST_BYTES = PROFILE_PHOTO_MAX_BYTES + 64 * 1024
+PROFILE_PHOTO_TOO_LARGE_MESSAGE = "Photo must be 5 MB or smaller."
 # PNGs and progressive JPEGs buffer the full image; baseline JPEGs downscale as they decode,
 # but only if both sides reach four times the target size (thumbnail() requests double it)
 PROFILE_PHOTO_MAX_PIXELS = 20_000_000
@@ -62,7 +67,7 @@ def process_profile_photo(photo):
     along with its file extension.
     """
     if photo.size > PROFILE_PHOTO_MAX_BYTES:
-        raise ValidationError({"detail": "Photo must be 5 MB or smaller."})
+        raise ValidationError({"detail": PROFILE_PHOTO_TOO_LARGE_MESSAGE})
 
     try:
         # without formats, Pillow runs every plugin's parser that matches the file's header
@@ -107,6 +112,28 @@ def process_profile_photo(photo):
     return ContentFile(buffer.getvalue()), PROFILE_PHOTO_EXTENSIONS[image_format]
 
 
+def reject_large_photo_requests(view):
+    """
+    Reject requests too large to hold a valid photo, going by their declared size.
+
+    This must be the outermost decorator: the CSRF check that REST framework runs before
+    the view reads the whole request body.
+    """
+
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        content_length = int(request.META.get("CONTENT_LENGTH") or 0)
+        if content_length > PROFILE_PHOTO_MAX_REQUEST_BYTES:
+            return JsonResponse(
+                {"detail": PROFILE_PHOTO_TOO_LARGE_MESSAGE},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return view(request, *args, **kwargs)
+
+    return wrapped
+
+
+@reject_large_photo_requests
 @api_view(["POST", "DELETE"])
 @parser_classes([MultiPartParser])
 def userinfo_photo(request):
