@@ -172,11 +172,12 @@ const ProfilePage = (): React.ReactElement => {
   const openPhotoPicker = () => fileInputRef.current?.click();
   const showSaved = justSaved && !isSaving;
 
-  const unsavedPhotoHint = pendingPhoto
-    ? "New photo, not saved yet"
-    : photoRemoved
-      ? "Photo will be removed when you save"
-      : "";
+  let unsavedPhotoHint = "";
+  if (pendingPhoto) {
+    unsavedPhotoHint = "New photo, not saved yet";
+  } else if (photoRemoved) {
+    unsavedPhotoHint = "Photo will be removed when you save";
+  }
 
   const initials = name
     .split(/\s+/)
