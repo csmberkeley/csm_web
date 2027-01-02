@@ -73,6 +73,11 @@ class User(AbstractUser):
         upload_to=profile_photo_path, storage=profile_photo_storage, blank=True
     )
 
+    @property
+    def is_mentor(self):
+        """Whether this user is or has been a mentor, in any course."""
+        return self.mentor_set.exists()
+
     def can_enroll_in_course(self, course, bypass_enrollment_time=False):
         """Determine whether this user is allowed to enroll in the given course."""
         # check restricted first

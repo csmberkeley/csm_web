@@ -8,6 +8,7 @@ import { Role } from "../utils/types";
 import { emptyRoles, Roles } from "../utils/user";
 import CourseMenu from "./CourseMenu";
 import Home from "./Home";
+import LoadingSpinner from "./LoadingSpinner";
 import Policies from "./Policies";
 import ProfilePage from "./ProfilePage";
 import CoordTable from "./coord_interface/CoordTable";
@@ -45,7 +46,7 @@ const App = () => {
           <Route path="resources/*" element={<Resources />} />
           <Route path="matcher/*" element={<EnrollmentMatcher />} />
           <Route path="policies/*" element={<Policies />} />
-          <Route path="profile/*" element={<ProfilePage />} />
+          <Route path="profile/*" element={<MentorProfilePage />} />
           <Route path="export/*" element={<DataExport />} />
           <Route path="*" element={<NotFound />} />
         </Route>
@@ -147,19 +148,21 @@ function Header(): React.ReactElement {
         ) : null}
       </div>
       <div className="site-title-group">
-        <NavLink to="/profile" className={navlinkClassSubtitle}>
-          <div className="site-profile-link">
-            {userInfo?.profilePhoto && userInfo.profilePhoto !== brokenPhotoUrl && (
-              <img
-                className="site-profile-photo"
-                src={userInfo.profilePhoto}
-                alt=""
-                onError={() => setBrokenPhotoUrl(userInfo.profilePhoto)}
-              />
-            )}
-            <h3 className="site-subtitle">Profile</h3>
-          </div>
-        </NavLink>
+        {userInfo?.isMentor && (
+          <NavLink to="/profile" className={navlinkClassSubtitle}>
+            <div className="site-profile-link">
+              {userInfo.profilePhoto && userInfo.profilePhoto !== brokenPhotoUrl && (
+                <img
+                  className="site-profile-photo"
+                  src={userInfo.profilePhoto}
+                  alt=""
+                  onError={() => setBrokenPhotoUrl(userInfo.profilePhoto)}
+                />
+              )}
+              <h3 className="site-subtitle">Profile</h3>
+            </div>
+          </NavLink>
+        )}
         <NavLink to="/policies" className={navlinkClassSubtitle}>
           <h3 className="site-subtitle">Policies</h3>
         </NavLink>
@@ -170,6 +173,17 @@ function Header(): React.ReactElement {
     </header>
   );
 }
+
+/**
+ * The profile page, which only mentors have.
+ */
+const MentorProfilePage = () => {
+  const { data: userInfo } = useUserInfo();
+  if (!userInfo) {
+    return <LoadingSpinner />;
+  }
+  return userInfo.isMentor ? <ProfilePage /> : <NotFound />;
+};
 
 /**
  * 404 not found page.

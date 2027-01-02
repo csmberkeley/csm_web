@@ -198,8 +198,16 @@ class UserProfileSerializer(UserSerializer):
     Serializer for a user's own profile, including their pronouns, bio, and photo
     """
 
+    # only mentors can edit their profile
+    is_mentor = serializers.BooleanField(read_only=True)
+
     class Meta(UserSerializer.Meta):
-        fields = UserSerializer.Meta.fields + ("pronouns", "bio", "profile_photo")
+        fields = UserSerializer.Meta.fields + (
+            "pronouns",
+            "bio",
+            "profile_photo",
+            "is_mentor",
+        )
         read_only_fields = ("id", "email", "priority_enrollment", "profile_photo")
         extra_kwargs = {
             "first_name": {"allow_blank": False, "max_length": 50},

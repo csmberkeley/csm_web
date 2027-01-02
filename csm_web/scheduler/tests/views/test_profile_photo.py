@@ -7,7 +7,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http.multipartparser import MultiPartParser
 from django.urls import reverse
 from rest_framework.test import APIClient
-from scheduler.factories import UserFactory
+from scheduler.factories import MentorFactory, UserFactory
 from scheduler.views.user import (
     PROFILE_PHOTO_MAX_BYTES,
     PROFILE_PHOTO_MAX_REQUEST_BYTES,
@@ -16,9 +16,11 @@ from scheduler.views.user import (
 
 @pytest.fixture(name="client")
 def fixture_client():
-    """A logged in client that checks CSRF tokens, like the live site does."""
+    """A logged in mentor's client that checks CSRF tokens, like the live site does."""
     client = APIClient(enforce_csrf_checks=True)
-    client.force_login(UserFactory.create())
+    user = UserFactory.create()
+    MentorFactory.create(user=user)
+    client.force_login(user)
     client.cookies["csrftoken"] = "a" * 32
     client.credentials(HTTP_X_CSRFTOKEN="a" * 32)
     return client

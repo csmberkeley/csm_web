@@ -53,6 +53,8 @@ export type RawUserProfileInfo = RawUserInfo & {
   pronouns: string;
   bio: string;
   profilePhoto: string | null;
+  // only mentors can edit their profile
+  isMentor: boolean;
 };
 
 export interface Section {

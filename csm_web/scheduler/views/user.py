@@ -45,12 +45,19 @@ class UserViewSet(*viewset_with("list")):
         return Response(self.queryset.order_by("email").values_list("email", flat=True))
 
 
+def check_can_edit_profile(user):
+    """Only mentors have a profile, since nobody else's is shown to others."""
+    if not user.is_mentor:
+        raise PermissionDenied("Only mentors can edit their profile")
+
+
 @api_view(["GET", "PATCH"])
 def userinfo(request):
     """
-    Get or update user info for request user
+    Get user info for request user, or update it if they're a mentor
     """
     if request.method == "PATCH":
+        check_can_edit_profile(request.user)
         serializer = UserProfileSerializer(
             request.user, data=request.data, partial=True
         )
@@ -138,9 +145,10 @@ def reject_large_photo_requests(view):
 @parser_classes([MultiPartParser])
 def userinfo_photo(request):
     """
-    Upload or remove the profile photo of the request user
+    Upload or remove the profile photo of the request user, who must be a mentor
     """
     user = request.user
+    check_can_edit_profile(user)
 
     if request.method == "POST":
         if "photo" not in request.FILES:
