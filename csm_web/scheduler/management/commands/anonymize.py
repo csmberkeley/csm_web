@@ -31,3 +31,5 @@ class Command(BaseCommand):
                 # only clears the reference; the stored file may belong to another environment
                 user.profile_photo = ""
                 user.save()
+                user.profilechange_set.update(profile_photo="")
+                user.profilechange_set.all().delete()

@@ -1,21 +1,35 @@
+# pylint: disable=too-many-lines
+import re
+from difflib import SequenceMatcher
+
 from django.contrib import admin, messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q
-from django.urls import reverse
+from django.db.models import Case, Q, When
+from django.http import HttpResponseRedirect
+from django.urls import path, reverse
 from django.utils.html import format_html, format_html_join
+from django.utils.safestring import mark_safe
+from django.views.decorators.http import require_POST
 from scheduler.models import (
     Attendance,
     Coordinator,
     Course,
     Mentor,
     Override,
+    ProfileChange,
     Section,
     SectionOccurrence,
     Spacetime,
     Student,
     User,
     WaitlistedStudent,
+)
+from scheduler.utils.profile_changes import (
+    OutdatedReviewError,
+    approve_change,
+    change_version,
+    reject_change,
 )
 
 # Helper methods
@@ -57,6 +71,40 @@ def format_spacetimes(spacetimes):
     """
     return format_html_join(
         "", "{}<br>", [[str(spacetime)] for spacetime in spacetimes]
+    )
+
+
+def format_version(content):
+    """Format one version of a profile field."""
+    return format_html('<div class="profile-change-version">{}</div>', content)
+
+
+def highlight_changes(now, new):
+    """
+    Mark the words that were removed from the current text and added in the new text.
+
+    Nothing is marked if most of the text is different, since that would only be distracting.
+    """
+    now_words, new_words = re.findall(r"\s+|\S+", now), re.findall(r"\s+|\S+", new)
+    matcher = SequenceMatcher(None, now_words, new_words, autojunk=False)
+    if matcher.ratio() < 0.5:
+        return now, new
+
+    now_parts, new_parts = [], []
+    for kind, now_start, now_end, new_start, new_end in matcher.get_opcodes():
+        removed = "".join(now_words[now_start:now_end])
+        added = "".join(new_words[new_start:new_end])
+        if kind == "equal":
+            now_parts.append(("{}", removed))
+            new_parts.append(("{}", added))
+            continue
+        if removed:
+            now_parts.append(("<del>{}</del>", removed))
+        if added:
+            new_parts.append(("<ins>{}</ins>", added))
+    return tuple(
+        mark_safe("".join(format_html(template, text) for template, text in parts))
+        for parts in (now_parts, new_parts)
     )
 
 
@@ -238,6 +286,207 @@ class UserAdmin(BasePermissionModelAdmin):
     # pylint: disable=unused-argument
     def has_delete_permission(self, request, obj=None):
         return request.user.is_superuser
+
+
+@admin.register(ProfileChange)
+class ProfileChangeAdmin(BasePermissionModelAdmin):
+    """
+    Where changes to mentors' profiles are approved or rejected.
+
+    Coordinators review the mentors in their courses, except themselves; superusers review anyone.
+    """
+
+    change_form_template = "admin/scheduler/profilechange/change_form.html"
+
+    fields = (
+        "get_user",
+        "get_courses",
+        "status",
+        "updated_at",
+        "get_comparison",
+    )
+    review_fields = ("rejection_reason", "reviewed_by", "reviewed_at")
+    list_display = ("__str__", "get_courses", "status", "updated_at", "reviewed_by")
+    list_filter = ("status",)
+    search_fields = ("user__first_name", "user__last_name", "user__email")
+    # what still has to be reviewed comes first
+    ordering = (
+        Case(When(status=ProfileChange.Status.PENDING, then=0), default=1).asc(),
+        "-updated_at",
+    )
+
+    # changes are made on the profile page, and only reviewed here
+    # pylint: disable=unused-argument
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    # pylint: enable=unused-argument
+
+    def get_fields(self, request, obj=None):
+        """Show the outcome of the review once there is one."""
+        if obj and obj.status != ProfileChange.Status.PENDING:
+            return self.fields + self.review_fields
+        return self.fields
+
+    def get_queryset(self, request):
+        queryset = (
+            super()
+            .get_queryset(request)
+            .select_related("user", "reviewed_by")
+            .prefetch_related("user__mentor_set__course")
+        )
+        if request.user.is_superuser:
+            return queryset
+        return queryset.filter(
+            user__in=Mentor.objects.filter(
+                course__in=get_visible_courses(request.user)
+            ).values("user")
+        ).exclude(user=request.user)
+
+    def get_urls(self):
+        return [
+            path(
+                "<int:pk>/review/",
+                self.admin_site.admin_view(require_POST(self.review)),
+                name="scheduler_profilechange_review",
+            ),
+            *super().get_urls(),
+        ]
+
+    # pylint: disable-next=too-many-arguments,too-many-positional-arguments
+    def render_change_form(
+        self, request, context, add=False, change=False, form_url="", obj=None
+    ):
+        if obj and obj.status == ProfileChange.Status.PENDING:
+            context["review_version"] = change_version(obj)
+        return super().render_change_form(
+            request, context, add=add, change=change, form_url=form_url, obj=obj
+        )
+
+    def review(self, request, pk):
+        """Approve or reject a change."""
+        # only includes what the user may review
+        change = self.get_queryset(request).filter(pk=pk).first()
+        if not is_user_admin(request.user):
+            raise PermissionDenied
+        if change is None:
+            self.message_user(
+                request, "This change no longer exists.", messages.WARNING
+            )
+            return HttpResponseRedirect(
+                reverse("admin:scheduler_profilechange_changelist")
+            )
+
+        version = request.POST.get("version", "")
+        reason = request.POST.get("reason", "").strip()
+        decision = request.POST.get("decision")
+        try:
+            if decision == "approve":
+                approve_change(change, version, request.user)
+                message = f"Approved: {change}"
+            elif decision == "reject" and len(reason) <= 500:
+                reject_change(change, version, request.user, reason)
+                message = f"Rejected: {change}"
+            else:
+                raise PermissionDenied
+        except OutdatedReviewError:
+            self.message_user(
+                request,
+                "Nothing was approved or rejected, because this change was updated or"
+                " reviewed after you opened it. Please check it again.",
+                messages.WARNING,
+            )
+            return HttpResponseRedirect(
+                reverse("admin:scheduler_profilechange_change", args=(pk,))
+            )
+        self.log_change(request, change, message)
+        self.message_user(request, message, messages.SUCCESS)
+        return HttpResponseRedirect(reverse("admin:scheduler_profilechange_changelist"))
+
+    # Custom fields
+
+    @admin.display(description="User")
+    def get_user(self, obj: ProfileChange):
+        """Retrieve the admin url for the user."""
+        return get_admin_link_for(
+            obj.user, "admin:scheduler_user_change", display_text=obj.user.email
+        )
+
+    @admin.display(description="Mentors in")
+    def get_courses(self, obj: ProfileChange):
+        """Retrieve the names of the courses the user mentors."""
+        return ", ".join(
+            sorted({mentor.course.name for mentor in obj.user.mentor_set.all()})
+        )
+
+    @admin.display(description="Changes")
+    def get_comparison(self, obj: ProfileChange):
+        """Show what changed below what's on the profile now."""
+        pending = obj.status == ProfileChange.Status.PENDING
+        texts = []
+        if obj.first_name is not None:
+            new_name = f"{obj.first_name} {obj.last_name}".strip()
+            texts.append(("Name", obj.user.get_full_name(), new_name))
+        if obj.pronouns is not None:
+            texts.append(("Pronouns", obj.user.pronouns, obj.pronouns))
+        if obj.bio is not None:
+            texts.append(("Bio", obj.user.bio, obj.bio))
+
+        # the profile may have changed since a review, so there's nothing to compare with then
+        changes = [
+            (label, *(highlight_changes(now, new) if pending else ("", new)))
+            for label, now, new in texts
+        ]
+        if obj.profile_photo or obj.photo_removed:
+            changes.append(
+                (
+                    "Photo",
+                    self.format_photo(obj.user.profile_photo),
+                    self.format_photo(obj.profile_photo),
+                )
+            )
+        if not changes:
+            return "Photo only; photos aren't kept here after the review."
+        return format_html_join(
+            "",
+            '<section class="profile-change"><h3>{}</h3>{}</section>',
+            (
+                (
+                    label,
+                    (
+                        self.format_versions(now, new)
+                        if pending
+                        else format_version(new or "(removed)")
+                    ),
+                )
+                for label, now, new in changes
+            ),
+        )
+
+    @staticmethod
+    def format_versions(now, new):
+        """Show the current and new version of a field."""
+        return format_html(
+            "<h4>Current</h4>{}<h4>New</h4>{}",
+            format_version(now or "(empty)"),
+            format_version(new or "(removed)"),
+        )
+
+    @staticmethod
+    def format_photo(photo):
+        """Show a photo, if there is one."""
+        if not photo:
+            return ""
+        return format_html('<img src="{}" alt="" width="200" height="200">', photo.url)
+
+    class Media:
+        css = {"all": ("scheduler/css/profile_change.css",)}
 
 
 @admin.register(WaitlistedStudent)

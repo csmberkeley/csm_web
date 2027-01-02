@@ -1,0 +1,48 @@
+/* Styles for reviewing a profile change in the admin; colors come from the admin theme. */
+
+/* put the comparison below its label, so that it gets the full width */
+/* stylelint-disable-next-line selector-class-pattern -- Django names this class */
+.field-get_comparison .flex-container {
+  display: block;
+}
+
+.profile-change {
+  padding-bottom: 16px;
+}
+
+.profile-change h3 {
+  margin: 12px 0 8px;
+  font-size: 1rem;
+  color: var(--body-loud-color);
+}
+
+.profile-change h4 {
+  margin: 10px 0 4px;
+  font-size: 0.8125rem;
+  color: var(--body-quiet-color);
+}
+
+.profile-change-version {
+  max-width: 75ch;
+  padding: 10px 14px;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--body-fg);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+}
+
+.profile-change-version img {
+  display: block;
+}
+
+.profile-change-version del {
+  background-color: var(--message-error-bg);
+}
+
+.profile-change-version ins {
+  text-decoration: none;
+  background-color: var(--message-success-bg);
+}

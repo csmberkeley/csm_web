@@ -14,6 +14,7 @@ from .models import (
     MatcherSlot,
     Mentor,
     Override,
+    ProfileChange,
     Resource,
     Section,
     SectionOccurrence,
@@ -24,6 +25,7 @@ from .models import (
     Worksheet,
     day_to_number,
 )
+from .utils.profile_changes import requires_review, save_profile_text
 
 
 class Role(Enum):
@@ -193,13 +195,51 @@ class UserSerializer(serializers.ModelSerializer):
         fields = ("id", "email", "first_name", "last_name", "priority_enrollment")
 
 
+class ProfileChangeSerializer(serializers.ModelSerializer):
+    """
+    Serializer for a user's own submitted profile change; fields they didn't change are null
+    """
+
+    class Meta:
+        model = ProfileChange
+        fields = (
+            "status",
+            "rejection_reason",
+            "first_name",
+            "last_name",
+            "pronouns",
+            "bio",
+            "profile_photo",
+            "photo_removed",
+        )
+        read_only_fields = fields
+
+
 class UserProfileSerializer(UserSerializer):
     """
     Serializer for a user's own profile, including their pronouns, bio, and photo
     """
 
+    requires_review = serializers.SerializerMethodField()
+    latest_change = serializers.SerializerMethodField()
+
+    def get_requires_review(self, obj):
+        """Whether changes to the profile have to be approved"""
+        return requires_review(obj)
+
+    def get_latest_change(self, obj):
+        """Retrieve the user's latest submitted change, whether or not it's been reviewed"""
+        change = obj.profilechange_set.order_by("-created_at", "-pk").first()
+        return change and ProfileChangeSerializer(change).data
+
     class Meta(UserSerializer.Meta):
-        fields = UserSerializer.Meta.fields + ("pronouns", "bio", "profile_photo")
+        fields = UserSerializer.Meta.fields + (
+            "pronouns",
+            "bio",
+            "profile_photo",
+            "requires_review",
+            "latest_change",
+        )
         read_only_fields = ("id", "email", "priority_enrollment", "profile_photo")
         extra_kwargs = {
             "first_name": {"allow_blank": False, "max_length": 50},
@@ -207,11 +247,8 @@ class UserProfileSerializer(UserSerializer):
         }
 
     def update(self, instance, validated_data):
-        """Save only the submitted fields, so a concurrent photo upload isn't overwritten."""
-        for field, value in validated_data.items():
-            setattr(instance, field, value)
-        instance.save(update_fields=list(validated_data))
-        return instance
+        """Save the submitted fields, or submit them for approval for a mentor."""
+        return save_profile_text(instance, validated_data)
 
 
 class ProfileSerializer(serializers.Serializer):  # pylint: disable=abstract-method

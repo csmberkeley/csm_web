@@ -53,7 +53,24 @@ export type RawUserProfileInfo = RawUserInfo & {
   pronouns: string;
   bio: string;
   profilePhoto: string | null;
+  // whether others only see changes once they're approved
+  requiresReview: boolean;
+  latestChange: ProfileChange | null;
 };
+
+/**
+ * A change the user submitted to their profile; fields they didn't change are null.
+ */
+export interface ProfileChange {
+  status: "pending" | "approved" | "rejected";
+  rejectionReason: string;
+  firstName: string | null;
+  lastName: string | null;
+  pronouns: string | null;
+  bio: string | null;
+  profilePhoto: string | null;
+  photoRemoved: boolean;
+}
 
 export interface Section {
   id: number;

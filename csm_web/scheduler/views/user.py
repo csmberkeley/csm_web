@@ -3,7 +3,6 @@ from functools import wraps
 from io import BytesIO
 
 from django.core.files.base import ContentFile
-from django.db import transaction
 from django.http import JsonResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
 from rest_framework import status
@@ -13,7 +12,8 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from scheduler.serializers import UserProfileSerializer
 
-from ..models import Coordinator, User, delete_stored_photo
+from ..models import Coordinator, User
+from ..utils.profile_changes import remove_profile_photo, save_profile_photo
 from .utils import viewset_with
 
 PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024
@@ -140,32 +140,11 @@ def userinfo_photo(request):
     """
     Upload or remove the profile photo of the request user
     """
-    user = request.user
-
     if request.method == "POST":
         if "photo" not in request.FILES:
             raise ValidationError({"detail": "No photo was uploaded."})
         content, extension = process_profile_photo(request.FILES["photo"])
-        # upload before taking the row lock, so the lock isn't held across the storage call
-        user.profile_photo.save(f"photo.{extension}", content, save=False)
+        user = save_profile_photo(request.user, content, extension)
     else:
-        user.profile_photo = ""
-
-    try:
-        with transaction.atomic():
-            # lock the row so concurrent requests each clean up the photo they actually replace
-            previous_photo = (
-                User.objects.select_for_update()
-                .values_list("profile_photo", flat=True)
-                .get(pk=user.pk)
-            )
-            user.save(update_fields=["profile_photo"])
-    except Exception:
-        # nothing references the new upload, so it would otherwise stay in the public bucket
-        if user.profile_photo:
-            delete_stored_photo(user, user.profile_photo.name)
-        raise
-
-    if previous_photo:
-        delete_stored_photo(user, previous_photo)
+        user = remove_profile_photo(request.user)
     return Response(UserProfileSerializer(user).data, status=status.HTTP_200_OK)

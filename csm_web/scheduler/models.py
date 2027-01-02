@@ -127,20 +127,83 @@ class User(AbstractUser):
         indexes = (models.Index(fields=("email",)),)
 
 
-def delete_stored_photo(user, name):
+class ProfileChange(models.Model):
+    """
+    A mentor's change to their profile, which is only shown to others once it's approved.
+
+    Only what changed is stored: null text and an empty photo mean "unchanged", while empty text
+    and `photo_removed` mean it was removed.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending"
+        APPROVED = "approved"
+        REJECTED = "rejected"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    first_name = models.CharField(max_length=150, null=True, blank=True)
+    last_name = models.CharField(max_length=150, null=True, blank=True)
+    pronouns = models.CharField(max_length=50, null=True, blank=True)
+    bio = models.CharField(max_length=500, null=True, blank=True)
+    # emptied after the review, when the photo is either in use on the profile or deleted
+    profile_photo = models.ImageField(
+        upload_to=profile_photo_path, storage=profile_photo_storage, blank=True
+    )
+    photo_removed = models.BooleanField(default=False)
+
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.PENDING
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    rejection_reason = models.CharField(max_length=500, blank=True, default="")
+
+    TEXT_FIELDS = ("first_name", "last_name", "pronouns", "bio")
+
+    def changes_nothing(self):
+        """Whether there is nothing in this change to review."""
+        return (
+            not self.profile_photo
+            and not self.photo_removed
+            and all(getattr(self, field) is None for field in self.TEXT_FIELDS)
+        )
+
+    def __str__(self):
+        return f"Profile change for {self.user.get_full_name() or self.user.username}"
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(
+                fields=("user",),
+                condition=models.Q(status="pending"),
+                name="one_pending_profile_change_per_user",
+            ),
+        )
+
+
+def delete_stored_photo(owner, name):
     """
     Delete a photo file; the caller's outcome is already decided, so failures are only logged.
     """
     try:
-        user.profile_photo.storage.delete(name)
+        owner.profile_photo.storage.delete(name)
     except Exception:  # pylint: disable=broad-except
         logger.exception("Failed to delete profile photo %s", name)
 
 
 @receiver(models.signals.post_delete, sender=User)
+@receiver(models.signals.post_delete, sender=ProfileChange)
 def auto_delete_profile_photo_on_delete(instance, **kwargs):
     """
-    Deletes the profile photo from storage when the corresponding `User` is deleted.
+    Deletes the photo from storage when the corresponding `User` or `ProfileChange` is deleted.
     """
     if instance.profile_photo:
         name = instance.profile_photo.name
@@ -426,6 +489,37 @@ class Mentor(Profile):
     """
 
     family = models.CharField(max_length=100, blank=True)
+
+
+@receiver(models.signals.post_save, sender=Mentor)
+def review_profile_of_new_mentor(instance, created, raw=False, **kwargs):
+    """
+    Sends a new mentor's existing pronouns, bio and photo to be reviewed.
+
+    Profiles aren't reviewed before someone is a mentor, and would otherwise become public here.
+    """
+    if not created or raw:
+        return
+    if Mentor.objects.filter(user=instance.user_id).exclude(pk=instance.pk).exists():
+        return
+    with transaction.atomic():
+        user = User.objects.select_for_update().get(pk=instance.user_id)
+        change = ProfileChange(
+            user=user,
+            pronouns=user.pronouns or None,
+            bio=user.bio or None,
+            profile_photo=user.profile_photo.name,
+        )
+        if change.changes_nothing():
+            return
+        # left over if they were a mentor before; what's on their profile now is newer
+        for pending in user.profilechange_set.filter(
+            status=ProfileChange.Status.PENDING
+        ):
+            pending.delete()
+        change.save()
+        user.pronouns = user.bio = user.profile_photo = ""
+        user.save(update_fields=["pronouns", "bio", "profile_photo"])
 
 
 class Coordinator(Profile):

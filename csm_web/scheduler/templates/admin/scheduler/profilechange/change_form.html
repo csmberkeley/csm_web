@@ -1,0 +1,18 @@
+{% extends "admin/change_form.html" %}
+
+{% block submit_buttons_bottom %}
+{% if review_version %}
+<fieldset class="module aligned">
+  <div class="form-row">
+    <label for="review-reason">Reason:</label>
+    <textarea id="review-reason" name="reason" class="vLargeTextField" rows="3" maxlength="500"></textarea>
+    <div class="help">Optional. Only used when rejecting; the mentor will see it.</div>
+  </div>
+</fieldset>
+<input type="hidden" name="version" value="{{ review_version }}">
+<div class="submit-row">
+  <button type="submit" class="button default" name="decision" value="approve" formaction="{% url 'admin:scheduler_profilechange_review' original.pk %}">Approve</button>
+  <button type="submit" class="button" name="decision" value="reject" formaction="{% url 'admin:scheduler_profilechange_review' original.pk %}">Reject</button>
+</div>
+{% endif %}
+{% endblock %}

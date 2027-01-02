@@ -52,11 +52,20 @@ const ProfilePage = (): React.ReactElement => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   // a photo that fails to load (e.g. its file is gone) falls back to the initials
   const [brokenPhotoUrl, setBrokenPhotoUrl] = useState<string | null>(null);
-  // the save button reads "Changes saved" after a save, until the user edits again
+  // the save button reads "Changes saved" or "Submitted" after a save, until the user edits again
   const [justSaved, setJustSaved] = useState(false);
 
-  const savedName = userInfoLoaded ? `${userInfo.firstName} ${userInfo.lastName}`.trim() : "";
-  const savedPhotoUrl = userInfoLoaded ? userInfo.profilePhoto : null;
+  const latestChange = userInfo?.latestChange;
+  // edits continue from what's waiting for approval, which others can't see yet
+  const pendingChange = latestChange?.status === "pending" ? latestChange : null;
+  const savedFirstName = pendingChange?.firstName ?? userInfo?.firstName ?? "";
+  const savedLastName = pendingChange?.lastName ?? userInfo?.lastName ?? "";
+  const savedName = `${savedFirstName} ${savedLastName}`.trim();
+  const savedPronouns = pendingChange?.pronouns ?? userInfo?.pronouns ?? "";
+  const savedBio = pendingChange?.bio ?? userInfo?.bio ?? "";
+  const savedPhotoUrl = pendingChange?.photoRemoved
+    ? null
+    : pendingChange?.profilePhoto ?? userInfo?.profilePhoto ?? null;
   const photoUrl = previewUrl ?? (photoRemoved ? null : savedPhotoUrl);
   const isSaving = updateUserInfo.isLoading || uploadPhoto.isLoading || removePhoto.isLoading;
 
@@ -64,10 +73,10 @@ const ProfilePage = (): React.ReactElement => {
   useEffect(() => {
     if (userInfoLoaded) {
       setName(savedName);
-      setPronouns(userInfo.pronouns);
-      setBio(userInfo.bio);
+      setPronouns(savedPronouns);
+      setBio(savedBio);
     }
-  }, [userInfoLoaded, savedName, userInfo?.pronouns, userInfo?.bio]);
+  }, [userInfoLoaded, savedName, savedPronouns, savedBio]);
 
   // show the chosen photo, and free its preview when it changes or the page closes
   useEffect(() => {
@@ -83,13 +92,12 @@ const ProfilePage = (): React.ReactElement => {
   // compare what the server would store, since it collapses name spacing and trims the pronouns and bio
   const normalizedName = name.trim().replace(/\s+/g, " ");
   const nameChanged = normalizedName !== savedName.replace(/\s+/g, " ");
-  const textChanged =
-    userInfoLoaded && (nameChanged || pronouns.trim() !== userInfo.pronouns || bio.trim() !== userInfo.bio);
+  const textChanged = userInfoLoaded && (nameChanged || pronouns.trim() !== savedPronouns || bio.trim() !== savedBio);
   const photoChanged = pendingPhoto !== null || photoRemoved;
   const hasChanges = userInfoLoaded && (textChanged || photoChanged);
   const leaveWarning = useUnsavedChangesWarning(hasChanges || isSaving);
 
-  // any new edit turns the button back into "Save changes"
+  // any new edit turns the button back into "Save changes" or "Submit for approval"
   useEffect(() => {
     if (hasChanges) setJustSaved(false);
   }, [hasChanges]);
@@ -172,11 +180,20 @@ const ProfilePage = (): React.ReactElement => {
   const openPhotoPicker = () => fileInputRef.current?.click();
   const showSaved = justSaved && !isSaving;
 
+  let saveLabel = userInfo?.requiresReview ? "Submit for approval" : "Save changes";
+  if (isSaving) {
+    saveLabel = "Saving...";
+  } else if (showSaved) {
+    saveLabel = pendingChange ? "Submitted" : "Changes saved";
+  }
+
   let unsavedPhotoHint = "";
   if (pendingPhoto) {
     unsavedPhotoHint = "New photo, not saved yet";
   } else if (photoRemoved) {
-    unsavedPhotoHint = "Photo will be removed when you save";
+    unsavedPhotoHint = userInfo?.requiresReview
+      ? "Photo will be removed once it is approved"
+      : "Photo will be removed when you save";
   }
 
   const initials = name
@@ -193,13 +210,25 @@ const ProfilePage = (): React.ReactElement => {
           <h2 className="profile-title">Edit Profile</h2>
           <button type="submit" className="primary-btn" disabled={!hasChanges || isSaving}>
             {showSaved && <CheckIcon className="icon" />}
-            {isSaving ? "Saving..." : showSaved ? "Changes saved" : "Save changes"}
+            {saveLabel}
           </button>
         </div>
 
         {userInfoLoaded && (
           <p className="profile-account">
             Signed in as <strong>{userInfo.email}</strong>
+          </p>
+        )}
+
+        {pendingChange && (
+          <p className="profile-review" role="status">
+            <strong>Waiting for approval.</strong> Others won&apos;t see your latest changes until they are approved.
+          </p>
+        )}
+        {latestChange?.status === "rejected" && (
+          <p className="profile-review profile-review-rejected" role="status">
+            <strong>Your last changes weren&apos;t approved.</strong>{" "}
+            {latestChange.rejectionReason && `Reason: ${latestChange.rejectionReason}`}
           </p>
         )}
 

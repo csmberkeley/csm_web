@@ -45,6 +45,19 @@
   overflow-wrap: anywhere;
 }
 
+/// Whether the latest changes are waiting for approval or were rejected
+
+.profile-review {
+  padding: 12px 16px;
+  margin: 0;
+  overflow-wrap: anywhere;
+  border-left: 4px solid $csm-green-darkened;
+}
+
+.profile-review-rejected {
+  border-left-color: $csm-danger;
+}
+
 /// Photo row
 
 .profile-photo-row {
