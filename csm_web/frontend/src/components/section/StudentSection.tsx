@@ -10,8 +10,9 @@ import {
   useStudentSubmitWordOfTheDayMutation,
   useWaitlistPosition
 } from "../../utils/queries/sections";
-import { AttendancePresence, Mentor, Override, Role, Spacetime } from "../../utils/types";
+import { AttendancePresence, Override, Role, SectionMentor, Spacetime } from "../../utils/types";
 import LoadingSpinner from "../LoadingSpinner";
+import MentorProfile from "../MentorProfile";
 import Modal from "../Modal";
 import { ATTENDANCE_LABELS, InfoCard, SectionDetail, SectionSpacetime } from "./Section";
 import { dateSortISO, formatDateLocaleShort, formatDateAbbrevWord } from "./utils";
@@ -26,7 +27,7 @@ interface StudentSectionType {
   id: number;
   course: string;
   courseTitle: string;
-  mentor: Mentor;
+  mentor: SectionMentor;
   spacetimes: Spacetime[];
   override?: Override;
   associatedProfileId: number;
@@ -115,7 +116,7 @@ export function StudentSection({
 }
 
 interface StudentSectionInfoProps {
-  mentor: Mentor;
+  mentor: SectionMentor;
   spacetimes: Spacetime[];
   override?: Override;
   associatedProfileId: number;
@@ -130,7 +131,9 @@ function StudentSectionInfo({ mentor, spacetimes, associatedProfileId, isWaitlis
       <div className="section-info-cards-container">
         {mentor && (
           <InfoCard title="Mentor">
-            <h5>{mentor.name}</h5>
+            <h5>
+              <MentorProfile mentor={mentor} />
+            </h5>
             <a href={`mailto:${mentor.email}`}>{mentor.email}</a>
           </InfoCard>
         )}

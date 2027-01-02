@@ -58,7 +58,7 @@ export type RawUserProfileInfo = RawUserInfo & {
 export interface Section {
   id: number;
   spacetimes: Spacetime[];
-  mentor: Mentor;
+  mentor: SectionMentor;
   capacity: number;
   associatedProfileId: number;
   numStudentsEnrolled: number;
@@ -76,6 +76,15 @@ export interface Mentor {
   name: string;
   email: string;
   section: number;
+}
+
+/**
+ * The mentor of a section, with the public parts of their profile.
+ */
+export interface SectionMentor extends Mentor {
+  pronouns: string;
+  bio: string;
+  profilePhoto: string | null;
 }
 
 export interface Course {

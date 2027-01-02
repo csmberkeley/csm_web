@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { getInitials } from "../utils/initials";
 import {
   useUserInfo,
   useUserInfoUpdateMutation,
@@ -179,13 +180,6 @@ const ProfilePage = (): React.ReactElement => {
     unsavedPhotoHint = "Photo will be removed when you save";
   }
 
-  const initials = name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map(word => Array.from(word)[0].toUpperCase())
-    .join("");
-
   return (
     <>
       <form className="profile" onSubmit={handleSave}>
@@ -216,7 +210,7 @@ const ProfilePage = (): React.ReactElement => {
             {photoUrl && photoUrl !== brokenPhotoUrl ? (
               <img className="profile-avatar" src={photoUrl} alt="" onError={() => setBrokenPhotoUrl(photoUrl)} />
             ) : (
-              <span className="profile-avatar profile-avatar-empty">{initials}</span>
+              <span className="profile-avatar profile-avatar-empty">{getInitials(name)}</span>
             )}
             <span className="profile-avatar-overlay">
               <CameraIcon className="icon" />

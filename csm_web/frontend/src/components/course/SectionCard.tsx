@@ -8,21 +8,21 @@ import {
   useEnrollUserMutation,
   useEnrollStudentToWaitlistMutation
 } from "../../utils/queries/sections";
-import { Mentor, Role, Spacetime } from "../../utils/types";
+import { Role, SectionMentor, Spacetime } from "../../utils/types";
+import MentorProfile from "../MentorProfile";
 import Modal, { ModalCloser } from "../Modal";
 
 import CheckCircle from "../../../static/frontend/img/check_circle.svg";
 import ClockIcon from "../../../static/frontend/img/clock.svg";
 import GroupIcon from "../../../static/frontend/img/group.svg";
 import LocationIcon from "../../../static/frontend/img/location.svg";
-import UserIcon from "../../../static/frontend/img/user.svg";
 import WaitlistIcon from "../../../static/frontend/img/waitlist.svg";
 import XCircle from "../../../static/frontend/img/x_circle.svg";
 
 interface SectionCardProps {
   id: number;
   spacetimes: Spacetime[];
-  mentor: Mentor;
+  mentor: SectionMentor;
   numStudentsEnrolled: number;
   capacity: number;
   description: string;
@@ -256,7 +256,7 @@ export const SectionCard = ({
             )}
           </p>
           <p title="Mentor">
-            <UserIcon width={iconWidth} height={iconHeight} /> {mentor.name}
+            <MentorProfile mentor={mentor} />
           </p>
           <p title="Current enrollment">
             <GroupIcon width={iconWidth} height={iconHeight} /> {`Enrolled: ${numStudentsEnrolled}/${capacity}`}

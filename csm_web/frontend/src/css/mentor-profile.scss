@@ -1,0 +1,105 @@
+/// Styles for a mentor's photo and name, and the modal with their profile.
+
+@use "base/variables" as *;
+
+/// Shared by the plain and clickable versions, so that they line up with each other.
+.mentor-profile {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+
+  padding: 0;
+  margin: 0;
+
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  vertical-align: top;
+
+  background: none;
+  border: none;
+}
+
+.mentor-profile-btn {
+  cursor: pointer;
+
+  // underline the name only, not the initials
+  .mentor-profile-label {
+    text-decoration: underline;
+  }
+
+  &:hover {
+    color: black;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $csm-green-darkened;
+    outline-offset: 2px;
+  }
+}
+
+.mentor-avatar {
+  flex-shrink: 0;
+  width: 1.7em;
+  height: 1.7em;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.mentor-avatar-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  color: $csm-green-darkened;
+
+  background-color: $csm-green-lightened;
+}
+
+.mentor-avatar-initials {
+  font-size: 0.7em;
+}
+
+.mentor-profile-modal {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 400px;
+  max-width: 90vw;
+  max-height: calc(90vh - #{$modal-close-height});
+
+  .mentor-avatar {
+    width: 128px;
+    height: 128px;
+    font-size: 3.5rem;
+  }
+}
+
+.mentor-profile-name {
+  margin: 16px 0 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.mentor-profile-pronouns {
+  margin: 4px 0 0;
+  color: #727272;
+}
+
+.mentor-profile-bio {
+  width: 100%;
+  margin: 16px 0 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/// Line the photo up with the smaller icons on a section card, without changing the row height.
+.section-card-contents .mentor-profile {
+  gap: 9px;
+
+  .mentor-avatar {
+    margin: -0.2em;
+  }
+}

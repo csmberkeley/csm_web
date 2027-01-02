@@ -250,6 +250,19 @@ class MentorSerializer(serializers.ModelSerializer):
         fields = ("id", "name", "email", "section")
 
 
+class SectionMentorSerializer(MentorSerializer):
+    """
+    Serializer for the mentor of a section, including the public parts of their profile
+    """
+
+    pronouns = serializers.CharField(source="user.pronouns", read_only=True)
+    bio = serializers.CharField(source="user.bio", read_only=True)
+    profile_photo = serializers.ImageField(source="user.profile_photo", read_only=True)
+
+    class Meta(MentorSerializer.Meta):
+        fields = MentorSerializer.Meta.fields + ("pronouns", "bio", "profile_photo")
+
+
 class AttendanceSerializer(serializers.ModelSerializer):
     date = serializers.DateField(source="sectionOccurrence.date", read_only=True)
     student_name = serializers.CharField(source="student.name")
@@ -370,7 +383,7 @@ class SectionSerializer(serializers.ModelSerializer):
 
     spacetimes = SpacetimeSerializer(many=True)
     num_students_enrolled = serializers.SerializerMethodField()
-    mentor = MentorSerializer()
+    mentor = SectionMentorSerializer()
     course = serializers.CharField(source="mentor.course.name")
     course_title = serializers.CharField(source="mentor.course.title")
     user_role = serializers.SerializerMethodField()
