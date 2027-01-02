@@ -6,7 +6,7 @@ import "./css/base/styles.scss";
 import "./css/fontawesome-styles.scss";
 
 import React from "react";
-import { BrowserRouter as Router } from "react-router-dom";
+import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -23,14 +23,15 @@ const queryClient = new QueryClient({
   }
 });
 
+// a data router, which useBlocker needs; the routes themselves are in App
+const router = createBrowserRouter([{ path: "*", element: <App /> }]);
+
 const root = createRoot(document.getElementById("app") as HTMLElement);
 root.render(
   <React.StrictMode>
-    <Router>
-      <QueryClientProvider client={queryClient}>
-        <App />
-        <ReactQueryDevtools />
-      </QueryClientProvider>
-    </Router>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+      <ReactQueryDevtools />
+    </QueryClientProvider>
   </React.StrictMode>
 );

@@ -193,6 +193,35 @@ class UserSerializer(serializers.ModelSerializer):
         fields = ("id", "email", "first_name", "last_name", "priority_enrollment")
 
 
+class UserProfileSerializer(UserSerializer):
+    """
+    Serializer for a user's own profile, including their pronouns, bio, and photo
+    """
+
+    # only mentors can edit their profile
+    is_mentor = serializers.BooleanField(read_only=True)
+
+    class Meta(UserSerializer.Meta):
+        fields = UserSerializer.Meta.fields + (
+            "pronouns",
+            "bio",
+            "profile_photo",
+            "is_mentor",
+        )
+        read_only_fields = ("id", "email", "priority_enrollment", "profile_photo")
+        extra_kwargs = {
+            "first_name": {"allow_blank": False, "max_length": 50},
+            "last_name": {"max_length": 50},
+        }
+
+    def update(self, instance, validated_data):
+        """Save only the submitted fields, so a concurrent photo upload isn't overwritten."""
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        instance.save(update_fields=list(validated_data))
+        return instance
+
+
 class ProfileSerializer(serializers.Serializer):  # pylint: disable=abstract-method
     class VariableSourceCourseField(
         serializers.Field

@@ -1,11 +1,13 @@
 import datetime
 import logging
 import re
+import uuid
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ObjectDoesNotExist
-from django.db import models
+from django.core.files.storage import default_storage, storages
+from django.db import models, transaction
 from django.db.models.fields.related_descriptors import ReverseOneToOneDescriptor
 from django.dispatch import receiver
 from django.utils import timezone
@@ -50,8 +52,31 @@ def week_bounds(date):
     return week_start, week_end
 
 
+def profile_photo_path(_instance, filename):
+    """Compute the storage path for a user's profile photo."""
+    extension = filename.rsplit(".", 1)[-1].lower()
+    return f"profile_photos/{uuid.uuid4().hex}.{extension}"
+
+
+def profile_photo_storage():
+    """Use the profile photo storage when one is configured, otherwise the default storage."""
+    if "profile_photos" in settings.STORAGES:
+        return storages["profile_photos"]
+    return default_storage
+
+
 class User(AbstractUser):
     priority_enrollment = models.DateTimeField(null=True, blank=True)
+    pronouns = models.CharField(max_length=50, blank=True, default="")
+    bio = models.CharField(max_length=500, blank=True, default="")
+    profile_photo = models.ImageField(
+        upload_to=profile_photo_path, storage=profile_photo_storage, blank=True
+    )
+
+    @property
+    def is_mentor(self):
+        """Whether this user is or has been a mentor, in any course."""
+        return self.mentor_set.exists()
 
     def can_enroll_in_course(self, course, bypass_enrollment_time=False):
         """Determine whether this user is allowed to enroll in the given course."""
@@ -105,6 +130,27 @@ class User(AbstractUser):
 
     class Meta:
         indexes = (models.Index(fields=("email",)),)
+
+
+def delete_stored_photo(user, name):
+    """
+    Delete a photo file; the caller's outcome is already decided, so failures are only logged.
+    """
+    try:
+        user.profile_photo.storage.delete(name)
+    except Exception:  # pylint: disable=broad-except
+        logger.exception("Failed to delete profile photo %s", name)
+
+
+@receiver(models.signals.post_delete, sender=User)
+def auto_delete_profile_photo_on_delete(instance, **kwargs):
+    """
+    Deletes the profile photo from storage when the corresponding `User` is deleted.
+    """
+    if instance.profile_photo:
+        name = instance.profile_photo.name
+        # this runs inside the delete transaction, which could still roll back and keep the user
+        transaction.on_commit(lambda: delete_stored_photo(instance, name))
 
 
 class ValidatingModel(models.Model):

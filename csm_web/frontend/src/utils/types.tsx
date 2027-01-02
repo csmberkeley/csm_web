@@ -46,6 +46,17 @@ export type RawUserInfo = Omit<UserInfo, "priorityEnrollment"> & {
   priorityEnrollment?: string;
 };
 
+/**
+ * Raw type of the logged-in user's own info; other endpoints returning users omit these fields.
+ */
+export type RawUserProfileInfo = RawUserInfo & {
+  pronouns: string;
+  bio: string;
+  profilePhoto: string | null;
+  // only mentors can edit their profile
+  isMentor: boolean;
+};
+
 export interface Section {
   id: number;
   spacetimes: Spacetime[];
